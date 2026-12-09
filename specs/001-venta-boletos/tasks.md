@@ -1,0 +1,562 @@
+# Tareas 001 — Venta de boletos de viaje con cupo limitado
+
+> Estado: **Aprobado** (2026-12-09).
+> Fuentes: `specs/001-venta-boletos/plan.md` (aprobado),
+> `specs/001-venta-boletos/spec.md` (RF-1 a RF-70), `docs/constitution.md`.
+
+## Convenciones
+
+- Cada tarea dura idealmente menos de 30 minutos y se ejecuta sola, en orden
+  (las dependencias se indican en `Depende de`).
+- **Prioridad:** `Obligatorio` (núcleo funcional o entregable del enunciado),
+  `Importante` (robustez), `Deseable` (si queda tiempo). Todos los RF de la
+  spec son `[Obligatorio]`; la prioridad de la tarea indica su peso en la
+  entrega.
+- **Verificación:** `Unitaria`, `Integración`, `API`, `Concurrencia`, `E2E`,
+  `Manual` o `Comando`. Las pruebas se nombran con su RF
+  (p. ej. `RF-24: rechaza la compra si no hay cupo suficiente`).
+- Al cerrar una tarea: suite completa, lint y formato en verde; evidencia
+  bajo la tarea y en `validation.md` (formato de `tdd-implementation`).
+- Cuando una prueba se escribe sobre un comportamiento que ya existe
+  (concurrencia sobre el apartado ya implementado, pruebas de frontend sobre
+  pantallas del prototipo y la E2E), el rojo se demuestra con una rotura
+  deliberada (DEC-023):
+  1. Se rompe el **código de producción**, nunca la prueba: se introduce el
+     defecto que la prueba dice cubrir.
+  2. La prueba debe fallar por la aserción de su RF, no por un error de
+     compilación o de configuración.
+  3. Se restaura el código y la suite vuelve a verde.
+  4. La evidencia registra qué se rompió, el mensaje del fallo y la
+     restauración. La rotura no se versiona.
+
+  En el resto de las tareas, el rojo sale de escribir la prueba antes del
+  código.
+
+## Núcleo funcional mínimo
+
+Flujo principal de extremo a extremo (buscar → comprar → folio → consultar)
+más la integridad del cupo bajo concurrencia por ambos canales (RNF-1,
+RNF-2) y la idempotencia de la compra. Es lo que cubren las tareas
+`Obligatorio`. Las `Importante` (barrido de *PENDING*, reintento por colisión
+de folio, colección del cajero) refuerzan casos límite sin cambiar el flujo.
+
+## Fase 0 — Arranque
+
+- [ ] **T1 — Arranque del proyecto**
+  - RF: — (habilita todos)
+  - Prioridad: Obligatorio
+  - Depende de: —
+  - Alcance: npm workspaces (`src/backend`, `src/frontend`),
+    `tsconfig.base.json` en modo `strict`; esqueleto NestJS 11 (`:3001`, prefijo
+    `/api`) y Next.js con React 19 y Tailwind CSS 4 (`:3000`); Prisma
+    instalado con el esquema en `src/database/schema.prisma` (sin modelos);
+    `docker-compose.yml` con el servicio `db` (PostgreSQL 17); ESLint
+    (`typescript-eslint`) y Prettier; Jest en ambos paquetes (unit en los dos;
+    integración y concurrencia en backend) y Playwright en la raíz, sin
+    pruebas todavía; `.env.example` con las variables del plan (§9); scripts
+    raíz `dev`, `test`, `test:e2e`, `lint`, `format:check`, `db:migrate`,
+    `db:seed`, `db:reset`. Versiones exactas fijadas en `package.json`.
+  - Verificación: Comando.
+  - Hecho cuando: `npm install`, `docker compose up -d db`, `npm run dev`
+    (responde `:3000` y `:3001/api`), `npm test` (sin pruebas, sale con
+    código 0), `npm run lint` y `npm run format:check` se ejecutan con éxito,
+    y la sección "Comandos" de `AGENTS.md` lista esos comandos como
+    verificados; `db:migrate`, `db:seed`, `db:reset`, `docker compose up
+    --build` y `test:e2e` quedan marcados como previstos indicando la tarea que
+    los verifica (T8, T11, T36, T39).
+
+## Fase 1 — Prototipo (mocks detrás de `lib/api`)
+
+Las ejecuta `ui-prototyping`, después de aprobar el mapa de pantallas. Sin
+llamadas a la API: los componentes solo usan `lib/api`, cuyas funciones
+asíncronas reflejan los contratos del plan (§4).
+
+- [ ] **T2 — Base del prototipo: tipos, mocks y módulo de acceso a datos**
+  - RF: RF-42 (catálogo de mensajes), RNF-3
+  - Prioridad: Obligatorio
+  - Depende de: T1
+  - Alcance: tipos `TripSummary`, `TripDetail`, `PurchaseRequest`, `Purchase`
+    y cuerpo de error según el plan (§4.1); fixtures mock coherentes con el
+    seed (§3.1), separados de la UI; `lib/api` con `getOrigins`,
+    `getDestinations`, `searchTrips`, `getTrip`, `createWebPurchase`,
+    `getPurchase` sobre los mocks; `lib/texts.ts` con textos y traducción de
+    códigos de error; `lib/payment-token.ts` (`tok_simulated`); layout con
+    navegación a búsqueda y consulta por folio.
+  - Verificación: Comando.
+  - Hecho cuando: el build y el lint del frontend pasan, y ningún componente
+    importa los mocks directamente (búsqueda de importaciones en `src/frontend/app`
+    sin resultados).
+
+- [ ] **T3 — Prototipo: página de búsqueda y resultados**
+  - RF: RF-37, RF-50, RF-68, RF-4, RF-5, RF-40, RF-49
+  - Prioridad: Obligatorio
+  - Depende de: T2
+  - Alcance: `app/page.tsx` con origen (lista), destino dependiente del
+    origen, fecha con mínimo hoy, botón buscar con estado de carga y
+    deshabilitado; resultados con hora local, tipos, precio, disponibles y
+    marca de agotado; estado vacío.
+  - Verificación: Manual.
+  - Hecho cuando: en el navegador, al elegir un origen solo aparecen sus
+    destinos; no se puede elegir una fecha anterior a hoy; la búsqueda
+    muestra carga y luego resultados con tipos, precio y disponibles; un
+    viaje agotado aparece marcado y una búsqueda sin coincidencias muestra el
+    estado vacío.
+
+- [ ] **T4 — Prototipo: página de compra (cantidades, contacto, pasajeros, total)**
+  - RF: RF-38, RF-39, RF-61, RF-40
+  - Prioridad: Obligatorio
+  - Depende de: T3
+  - Alcance: `app/trips/[tripId]/page.tsx` con cantidad por tipo (tope del
+    máximo por compra y de los disponibles), contacto, un campo de nombre por
+    pasajero según las cantidades, desglose precio × cantidad y total, envío
+    con estado de carga y botón deshabilitado.
+  - Verificación: Manual.
+  - Hecho cuando: desde un resultado se abre la compra; no se pueden sumar
+    más boletos que el máximo del viaje; los campos de pasajero aparecen y
+    desaparecen con las cantidades; el desglose y el total se actualizan; al
+    enviar, el botón queda deshabilitado mientras carga.
+
+- [ ] **T5 — Prototipo: resultado de la compra (confirmada, rechazada, error)**
+  - RF: RF-41, RF-55, RF-69, RF-42
+  - Prioridad: Obligatorio
+  - Depende de: T4
+  - Alcance: `app/purchases/[folio]/page.tsx` para la compra confirmada
+    (folio y boletos); en la página de compra, pantalla de pago rechazado
+    (mensaje principal sin cobro ni boletos, folio en segundo plano, botón
+    "intentar de nuevo" que conserva los datos) y mensaje en español para
+    errores sin registro (cupo insuficiente, viaje ya salido, datos
+    inválidos). El mock permite provocar cada resultado.
+  - Verificación: Manual.
+  - Hecho cuando: en el navegador se recorren los cuatro resultados (confirmada,
+    rechazada con reintento que conserva los datos, cupo insuficiente, viaje
+    salido) y cada uno muestra el contenido indicado.
+
+- [ ] **T6 — Prototipo: consulta por folio**
+  - RF: RF-43, RF-32, RF-33, RF-34, RF-40
+  - Prioridad: Obligatorio
+  - Depende de: T5
+  - Alcance: `app/purchases/page.tsx` con formulario de folio que lleva a
+    `app/purchases/[folio]/page.tsx`; vista de compra confirmada (con
+    boletos), rechazada (sin boletos) y no encontrada; estado de carga.
+  - Verificación: Manual.
+  - Hecho cuando: consultar un folio mock confirmado muestra estado, viaje,
+    contacto con correo enmascarado, total, canal y boletos; uno rechazado no
+    muestra boletos; uno inexistente muestra "no encontrado".
+
+- [ ] **T7 — Prototipo: recorrido completo y revisión**
+  - RF: RF-37 a RF-43, RF-50, RF-55, RF-61, RF-68, RF-69
+  - Prioridad: Obligatorio
+  - Depende de: T6
+  - Alcance: lista de comprobación de `ui-prototyping` (§13): recorrido de
+    principio a fin, teclado, un viewport móvil y uno de escritorio, sin
+    llamadas de red, sin errores en consola; hallazgos para Clarificación.
+  - Verificación: Manual y Comando.
+  - Hecho cuando: el build del frontend pasa, la lista de comprobación queda
+    registrada con su resultado y los hallazgos (si los hay) se entregan al
+    desarrollador antes de continuar.
+
+## Fase 2 — Base de datos
+
+- [ ] **T8 — Esquema Prisma y migración inicial**
+  - RF: RF-8, RF-10, RF-13, RF-17, RF-67 (estructura)
+  - Prioridad: Obligatorio
+  - Depende de: T1
+  - Alcance: modelos `Location`, `Trip`, `TicketType`, `Purchase`,
+    `PurchaseItem`, `Ticket` y enums `Channel`, `PurchaseStatus` según el
+    plan (§3): uuid, `maxTicketsPerPurchase` por defecto 10, `folio` único,
+    único (`channel`, `idempotencyKey`), índices; `PrismaService` en el
+    módulo `prisma`.
+  - Verificación: Comando.
+  - Hecho cuando: `npm run db:migrate` crea las tablas en la base de
+    desarrollo, el backend arranca conectado y `AGENTS.md` marca
+    `db:migrate` como verificado.
+
+- [ ] **T9 — Entorno de pruebas de integración**
+  - RF: — (habilita las pruebas de integración y concurrencia)
+  - Prioridad: Obligatorio
+  - Depende de: T8
+  - Alcance: `src/database/init/create-test-db.sql` (base `tickets_test`);
+    configuración de Jest de integración y concurrencia con `DATABASE_URL_TEST`;
+    aplicación de migraciones y limpieza de datos antes de cada archivo;
+    fábrica de la aplicación NestJS para Supertest con proveedor de pago
+    sustituible.
+  - Verificación: Comando.
+  - Hecho cuando: con `docker compose up -d db`, `npm test` ejecuta una
+    prueba de humo de integración (la aplicación responde contra
+    `tickets_test`) y pasa.
+
+- [ ] **T10 — Restricciones `CHECK` (migración SQL manual)**
+  - RF: RF-8, RF-27, RNF-1
+  - Prioridad: Obligatorio
+  - Depende de: T9
+  - Alcance: migración SQL con `originId <> destinationId`,
+    `maxTicketsPerPurchase > 0`, `priceCents > 0`, `capacity > 0`,
+    `available >= 0`, `available <= capacity`, `quantity > 0`.
+  - Verificación: Integración — `RF-27: la base rechaza available negativo`,
+    `available mayor que capacity`, precio cero, viaje con origen igual a
+    destino.
+  - Hecho cuando: las pruebas fallan antes de la migración, pasan después y
+    la suite completa está en verde.
+
+- [ ] **T11 — Seed con fechas relativas y `db:reset`**
+  - RF: RF-8, RF-10, RF-5 (viaje agotado), RF-3 (viajes de hoy)
+  - Prioridad: Obligatorio
+  - Depende de: T10
+  - Alcance: `src/database/seed.ts` con los datos del plan (§3.1); carga solo
+    si la base está vacía; el viaje agotado incluye sus compras confirmadas;
+    `db:reset` borra, migra y vuelve a cargar.
+  - Verificación: Integración y Comando — `RF-8: cada viaje sembrado tiene al
+    menos un tipo`, `RF-10: máximo por defecto 10`, `invariante del contador
+    en los datos sembrados`.
+  - Hecho cuando: las pruebas pasan, `npm run db:seed` y `npm run db:reset`
+    funcionan y `AGENTS.md` los marca como verificados.
+
+## Fase 3 — Backend: base común y catálogo
+
+- [ ] **T12 — Errores uniformes y validación global**
+  - RF: RF-35, RF-2 (base)
+  - Prioridad: Obligatorio
+  - Depende de: T9
+  - Alcance: módulo `common`: `DomainError`, catálogo de códigos, filtro
+    global de excepciones con `{ error: { code, message, details? } }`,
+    `ValidationPipe` global con mensajes en español y `VALIDATION_ERROR`.
+  - Verificación: Unitaria e Integración — `RF-35: un error inesperado
+    responde 500 INTERNAL_ERROR sin trazas`, `RF-35: una ruta inexistente
+    responde con el cuerpo uniforme`.
+  - Hecho cuando: las pruebas pasan y ninguna respuesta de error incluye la
+    traza.
+
+- [ ] **T13 — Orígenes y destinos**
+  - RF: RF-47, RF-48
+  - Prioridad: Obligatorio
+  - Depende de: T11, T12
+  - Alcance: `GET /origins` y `GET /destinations?origin=` (lugares con al
+    menos un viaje futuro, aunque esté agotado; 400 si falta `origin`;
+    lista vacía si no existe).
+  - Verificación: Integración — `RF-47: solo orígenes con viajes futuros,
+    incluidos agotados`, `RF-48: destinos del origen`, `origen inexistente →
+    lista vacía`, `falta origin → 400`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T14 — Búsqueda de viajes por día local**
+  - RF: RF-1, RF-2, RF-3, RF-49
+  - Prioridad: Obligatorio
+  - Depende de: T13
+  - Alcance: `GET /trips` con DTO (tres parámetros obligatorios, fecha de
+    calendario válida) y consulta parametrizada por rango del día en la zona
+    del origen, excluyendo viajes salidos.
+  - Verificación: Integración — `RF-1: viaje cerca de medianoche cae en el día
+    del origen`, `RF-2: parámetro faltante o fecha inválida → 400`, `RF-3:
+    excluye el viaje ya salido`, `RF-49: sin coincidencias o lugar inexistente
+    → lista vacía`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T15 — Forma del resultado de búsqueda**
+  - RF: RF-4, RF-5, RF-9, RF-6 (formato de hora)
+  - Prioridad: Obligatorio
+  - Depende de: T14
+  - Alcance: `TripSummary` con tipos (precio, disponibles), `soldOut` (ningún
+    tipo con lugares) y `departureAt` con el desfase del origen vía `Intl`.
+  - Verificación: Integración — `RF-4: incluye tipos con precio y
+    disponibles`, `RF-5: agotado solo si ningún tipo tiene lugares`, `RF-9:
+    viaje con generales agotados y preferentes libres no está agotado`,
+    `RF-6: hora con desfase del origen`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T16 — Detalle de viaje**
+  - RF: RF-6, RF-7, RF-10
+  - Prioridad: Obligatorio
+  - Depende de: T15
+  - Alcance: `GET /trips/:tripId` con `TripDetail` (añade
+    `maxTicketsPerPurchase`); 404 `TRIP_NOT_FOUND` también con id mal
+    formado.
+  - Verificación: Integración — `RF-6: detalle con hora local y máximo`,
+    `RF-7: id inexistente o mal formado → 404`.
+  - Hecho cuando: las pruebas pasan.
+
+## Fase 4 — Backend: pago y utilidades de compra
+
+- [ ] **T17 — Pasarela de pago simulada**
+  - RF: RF-44, RF-45, RF-59
+  - Prioridad: Obligatorio
+  - Depende de: T12
+  - Alcance: interfaz `PaymentGateway` y `SimulatedPaymentGateway` que lee
+    `PAYMENT_SIMULATION_MODE` (`approve` por defecto, `decline`, `fail`).
+  - Verificación: Unitaria — `RF-45: aprueba por defecto`, `RF-44: rechaza en
+    modo decline`, `RF-59: lanza error en modo fail`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T18 — Folio, máscara de correo, normalización de folio y total**
+  - RF: RF-13, RF-62, RF-60, RF-15
+  - Prioridad: Obligatorio
+  - Depende de: T1
+  - Alcance: generador de folio con `crypto` (8 caracteres, alfabeto sin
+    `0 O 1 I L`); máscara de correo; normalización del folio consultado;
+    cálculo del total en centavos.
+  - Verificación: Unitaria — `RF-13: longitud, alfabeto y sin ambiguos`,
+    `RF-62: s***@gmail.com`, `RF-60: recorta y pasa a mayúsculas`, `RF-15:
+    suma precio × cantidad por tipo`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T19 — Normalización de nombres y correo**
+  - RF: RF-65
+  - Prioridad: Obligatorio
+  - Depende de: T1
+  - Alcance: funciones de transformación usadas por los DTO: recorte,
+    espacios internos reducidos, NFC y mayúsculas en nombres; recorte y
+    minúsculas en correo.
+  - Verificación: Unitaria — `RF-65: " ana   lópez " → "ANA LÓPEZ"`, `RF-65:
+    formas Unicode equivalentes quedan iguales`, `RF-65: solo espacios →
+    vacío`, `RF-65: correo en minúsculas`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T20 — Huella canónica de la solicitud**
+  - RF: RF-51, RF-46
+  - Prioridad: Obligatorio
+  - Depende de: T19
+  - Alcance: SHA-256 de la representación canónica (viaje, contacto e ítems
+    normalizados, tipos en 0 descartados, tipos ordenados por id, orden de
+    pasajeros respetado) más la huella del token.
+  - Verificación: Unitaria — `RF-51: el orden de los tipos y los tipos en cero
+    no cambian la huella`, `RF-51: otro pasajero, cantidad o token sí la
+    cambian`, `RF-46: la huella no contiene el token en claro`.
+  - Hecho cuando: las pruebas pasan.
+
+## Fase 5 — Backend: compra
+
+- [ ] **T21 — DTO de compra y controladores por canal (validación)**
+  - RF: RF-18, RF-19, RF-20 (formato), RF-63, RF-64, RF-66, RF-28, RF-36,
+    RF-65 (integrado)
+  - Prioridad: Obligatorio
+  - Depende de: T12, T19
+  - Alcance: DTO de compra con `class-validator` y `class-transformer`;
+    encabezado `Idempotency-Key` obligatorio y con formato;
+    `WebPurchasesController` (`POST /web/purchases`) y
+    `PosPurchasesController` (`POST /pos/purchases`) que validan y delegan en
+    `PurchasesService` (aún sin lógica).
+  - Verificación: Integración — un caso por regla, cada uno → 400 con
+    detalle: `RF-18` contacto, `RF-19` pasajeros, `RF-20` cantidad no
+    entera, `RF-63` total cero, `RF-64` tipo repetido, `RF-66` longitudes,
+    `RF-28` sin clave o con formato inválido, `RF-36` sin token.
+  - Hecho cuando: las pruebas pasan en ambas rutas.
+
+- [ ] **T22 — Compra confirmada (camino feliz)**
+  - RF: RF-11, RF-12, RF-14, RF-15, RF-16, RF-17, RNF-2
+  - Prioridad: Obligatorio
+  - Depende de: T10, T17, T18, T20, T21
+  - Alcance: `PurchasesService`: transacción 1 (actualización condicional
+    por tipo en orden de id e inserción *PENDING* con detalle), cobro con el
+    proveedor, transacción 2 (`CONFIRMED` y un boleto por pasajero);
+    respuesta 201 `Purchase`; canal fijado por la ruta.
+  - Verificación: Integración — `RF-11/RF-12: compra mixta confirmada con un
+    boleto por pasajero`, `RF-15/RF-16: el proveedor falso recibe el total`,
+    `RF-17: canal según la ruta aunque el cuerpo diga otro`, `RNF-2:
+    available descontado igual a boletos emitidos`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T23 — Rechazos que dependen de la base**
+  - RF: RF-20 (tipo ajeno al viaje), RF-21, RF-22, RF-23
+  - Prioridad: Obligatorio
+  - Depende de: T22
+  - Alcance: validaciones del servicio antes de la transacción 1.
+  - Verificación: Integración — `RF-20: tipo de otro viaje → 400`, `RF-21:
+    exceso del máximo → 400`, `RF-22: viaje inexistente → 404`, `RF-23: viaje
+    salido → 409 TRIP_DEPARTED sin registro`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T24 — Cupo insuficiente y lugares ocupados durante el cobro**
+  - RF: RF-24, RF-25, RF-56
+  - Prioridad: Obligatorio
+  - Depende de: T22
+  - Alcance: si un `UPDATE` afecta 0 filas, rollback y 409
+    `INSUFFICIENT_CAPACITY` sin llamar al proveedor.
+  - Verificación: Integración — `RF-24: cupo insuficiente (también mixto) →
+    409 sin registro`, `RF-25: no se llama al proveedor`, `RF-56: con una
+    compra en cobro (proveedor lento) otra compra no ve sus lugares`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T25 — Pago rechazado, falla y tiempo límite**
+  - RF: RF-26, RF-54, RF-57, RF-58
+  - Prioridad: Obligatorio
+  - Depende de: T24
+  - Alcance: transacción 2 en rechazo: `REJECTED` y devolución de lugares;
+    excepción o `PAYMENT_TIMEOUT_MS` tratados como rechazo; 201 con la
+    compra.
+  - Verificación: Integración — `RF-26/RF-54: rechazo → 201 REJECTED sin
+    boletos`, `RF-57: lugares devueltos`, `RF-58: proveedor que falla o no
+    responde → REJECTED y lugares devueltos`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T26 — Reintento ante colisión de folio**
+  - RF: RF-13
+  - Prioridad: Importante
+  - Depende de: T22
+  - Alcance: ante choque con la restricción única del folio, se genera otro
+    (hasta 3 intentos).
+  - Verificación: Integración — `RF-13: generador forzado a repetir un folio
+    existente → la compra se registra con otro folio`.
+  - Hecho cuando: la prueba pasa.
+
+- [ ] **T27 — Idempotencia: reintento igual, datos distintos y canales**
+  - RF: RF-29, RF-30, RF-51, RF-67
+  - Prioridad: Obligatorio
+  - Depende de: T25
+  - Alcance: búsqueda inicial por (canal, clave): misma huella devuelve la
+    original; otra huella → 409 `IDEMPOTENCY_KEY_REUSED`.
+  - Verificación: Integración — `RF-29: reintento igual devuelve la original
+    sin cobrar ni descontar`, `RF-30/RF-51: misma clave con otro pasajero o
+    token → 409`, `RF-67: misma clave en web y POS → dos compras`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T28 — Idempotencia: compra en cobro, choque de clave y reintento tras error**
+  - RF: RF-52, RF-53, RF-70, RF-31 (camino del choque)
+  - Prioridad: Obligatorio
+  - Depende de: T27
+  - Alcance: clave en *PENDING* → 409 `IDEMPOTENCY_IN_PROGRESS`; choque con
+    la restricción única al insertar se revierte y se resuelve como la
+    búsqueda inicial; una clave cuyo intento terminó en error sin registro se
+    procesa como nueva.
+  - Verificación: Integración — `RF-70: clave en cobro → 409 sin otro cobro`,
+    `RF-53: tras 409 por cupo, la misma clave se procesa como nueva`,
+    `RF-31: choque en la inserción no crea una segunda compra`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T29 — Consulta por folio**
+  - RF: RF-32, RF-33, RF-34, RF-60, RF-62
+  - Prioridad: Obligatorio
+  - Depende de: T25
+  - Alcance: `GET /purchases/:folio` (`PurchaseLookupController`); folio
+    normalizado; 404 `PURCHASE_NOT_FOUND` si no existe, está mal formado o
+    sigue en *PENDING*.
+  - Verificación: Integración — `RF-32/RF-62: datos con correo enmascarado`,
+    `RF-33: boletos solo en confirmada`, `RF-34: folio inexistente → 404`,
+    `RF-60: folio con minúsculas y espacios`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T30 — Barrido de compras *PENDING* al arrancar**
+  - RF: RF-57, RF-58 (ningún lugar retenido)
+  - Prioridad: Importante
+  - Depende de: T25
+  - Alcance: `PurchaseSweeper` al iniciar: compras *PENDING* con más de
+    `PAYMENT_TIMEOUT_MS` + 30 s devuelven lugares y se borran.
+  - Verificación: Integración — `RF-58: una PENDING antigua se barre y
+    devuelve sus lugares`, `una PENDING reciente no se toca`.
+  - Hecho cuando: las pruebas pasan.
+
+- [ ] **T31 — Prueba de concurrencia por ambos canales**
+  - RF: RF-27, RF-31, RNF-1, RNF-2
+  - Prioridad: Obligatorio
+  - Depende de: T28
+  - Alcance: `src/backend/test/concurrency`: tipo con capacidad 5 y decenas
+    de compras simultáneas repartidas entre web y POS; variante mixta de dos
+    tipos; variante con la misma clave simultánea.
+  - Verificación: Concurrencia — `RNF-1/RF-27: exactamente 5 confirmadas,
+    available = 0, 5 boletos, el resto 409`, `RF-27: compras mixtas sin
+    interbloqueo ni sobreventa`, `RF-31: misma clave simultánea → una sola
+    compra`, `RNF-2: invariante del contador`. Rojo demostrado quitando a
+    propósito la condición `available >= n` y restaurándola.
+  - Hecho cuando: las pruebas pasan de forma repetida (3 ejecuciones
+    seguidas) y la rotura deliberada queda registrada.
+
+## Fase 6 — Frontend real
+
+- [ ] **T32 — Cliente HTTP en `lib/api` y reenvío a la API**
+  - RF: RF-28, RF-29, RF-36, RF-69
+  - Prioridad: Obligatorio
+  - Depende de: T7, T16, T29
+  - Alcance: `rewrites` de Next.js con `BACKEND_URL` solo para las rutas
+    públicas (sin `/api/pos/*`); `lib/api` pasa de mocks a `fetch` relativo
+    a `/api` con las mismas firmas; una clave de idempotencia por intento
+    (se conserva al reenviar el mismo intento y se renueva al reintentar
+    tras un rechazo); errores de la API traducidos con `lib/texts.ts`; se
+    retiran los mocks.
+  - Verificación: Unitaria de frontend — `RF-28: la compra envía
+    Idempotency-Key`, `RF-69: el reintento tras rechazo usa una clave
+    nueva`, `RF-36: envía el token de pago`.
+  - Hecho cuando: las pruebas pasan y, con `npm run dev`, la búsqueda muestra
+    los viajes del seed.
+
+- [ ] **T33 — Pruebas de la página de búsqueda**
+  - RF: RF-68, RF-50, RF-40
+  - Prioridad: Obligatorio
+  - Depende de: T32
+  - Alcance: pruebas con React Testing Library y `lib/api` simulado en la
+    prueba; ajustes mínimos si alguna falla.
+  - Verificación: Unitaria de frontend — `RF-68: fecha mínima hoy`, `RF-50:
+    destinos según el origen`, `RF-40: botón deshabilitado durante la
+    búsqueda`.
+  - Hecho cuando: las pruebas pasan (rojo demostrado según las convenciones).
+
+- [ ] **T34 — Pruebas de la página de compra**
+  - RF: RF-39, RF-61, RF-40
+  - Prioridad: Obligatorio
+  - Depende de: T32
+  - Alcance: como T33, sobre la página de compra.
+  - Verificación: Unitaria de frontend — `RF-39: no permite superar el
+    máximo`, `RF-61: desglose y total`, `RF-40: no permite reenviar mientras
+    carga`.
+  - Hecho cuando: las pruebas pasan (rojo demostrado según las convenciones).
+
+- [ ] **T35 — Pruebas del resultado: rechazo y errores**
+  - RF: RF-42, RF-55, RF-69
+  - Prioridad: Obligatorio
+  - Depende de: T32
+  - Alcance: como T33, sobre la pantalla de rechazo y los mensajes de error.
+  - Verificación: Unitaria de frontend — `RF-42: mensaje en español por
+    código (INSUFFICIENT_CAPACITY, TRIP_DEPARTED, VALIDATION_ERROR)`,
+    `RF-55: rechazo como mensaje principal y folio secundario`, `RF-69:
+    reintentar conserva los datos`.
+  - Hecho cuando: las pruebas pasan (rojo demostrado según las convenciones).
+
+## Fase 7 — Ejecución completa, cajero y documentación
+
+- [ ] **T36 — Docker Compose completo**
+  - RF: — (enunciado §4, constitución punto 1)
+  - Prioridad: Obligatorio
+  - Depende de: T30, T32
+  - Alcance: Dockerfiles de backend y frontend (`BACKEND_URL` al construir);
+    servicios `db`, `backend` (solo en `127.0.0.1:3001`; al arrancar migra,
+    carga el seed si la base está vacía, barre *PENDING* y escucha) y
+    `frontend` (`:3000`).
+  - Verificación: Comando y Manual.
+  - Hecho cuando: desde un clon limpio, `docker compose up --build` deja la
+    búsqueda funcionando en `http://localhost:3000` con los datos del seed y
+    `AGENTS.md` marca el comando como verificado.
+
+- [ ] **T37 — Colección de Postman del cajero**
+  - RF: RF-17, RF-67 (H3)
+  - Prioridad: Importante
+  - Depende de: T36
+  - Alcance: `docs/postman/` con búsqueda, detalle, compra POS (clave de
+    idempotencia generada por petición), reintento con la misma clave y
+    consulta por folio, contra `127.0.0.1:3001/api`.
+  - Verificación: Manual.
+  - Hecho cuando: ejecutada en orden contra el stack de T36, la compra POS
+    responde 201 con `channel: "POS"`, el reintento devuelve el mismo folio y
+    la consulta lo encuentra.
+
+- [ ] **T38 — README: secciones exigidas por el enunciado**
+  - RF: — (entregable del enunciado)
+  - Prioridad: Obligatorio
+  - Depende de: T37
+  - Alcance: modelo de datos, decisiones de arquitectura y diseño, supuestos,
+    casos límite, riesgos técnicos y postergado, resumidos y enlazados a
+    `docs/engineering-decisions.md`; ejecución local y pruebas con los
+    comandos verificados.
+  - Verificación: Manual.
+  - Hecho cuando: el README contiene cada sección, solo documenta lo
+    implementado y sus comandos coinciden con los verificados en `AGENTS.md`.
+
+## Fase 8 — Prueba extremo a extremo (única)
+
+- [ ] **T39 — E2E del flujo principal (Playwright)**
+  - RF: RF-37, RF-38, RF-41, RF-43 (y RF-1, RF-12, RF-32 de extremo a extremo)
+  - Prioridad: Obligatorio
+  - Depende de: T36
+  - Alcance: una sola prueba en `tests/e2e` contra la app real (frontend,
+    API y base con el seed, pago en `approve`): buscar un viaje, comprar,
+    ver el folio y consultarlo por folio. No se añaden más pruebas E2E.
+  - Verificación: E2E. Rotura deliberada de un paso (p. ej. no mostrar el
+    folio), confirmación de que la prueba falla y restauración.
+  - Hecho cuando: `npm run test:e2e` pasa, la rotura deliberada queda
+    registrada y `AGENTS.md` marca `test:e2e` como verificado.

@@ -1,0 +1,13 @@
+# Solo local (no se versionan)
+docs/enunciado.md
+.agents
+AGENTS.md
+prompts.md
+
+# Entorno
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+.vscode/
