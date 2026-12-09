@@ -191,7 +191,7 @@ export class CatalogService {
   }
 }
 
-function formatDepartureAt(instant: Date, timeZone: string): string {
+export function formatDepartureAt(instant: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     year: 'numeric',

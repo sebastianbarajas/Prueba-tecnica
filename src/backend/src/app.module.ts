@@ -1,12 +1,10 @@
 import { DynamicModule, Module, Type } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { CatalogModule } from './catalog/catalog.module';
-import {
-  PAYMENT_GATEWAY,
-  type PaymentGateway,
-} from './payments/payment-gateway';
-import { SimulatedPaymentGateway } from './payments/simulated-payment-gateway';
+import { type PaymentGateway } from './payments/payment-gateway';
+import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { PurchasesModule } from './purchases/purchases.module';
 
 export interface AppModuleOptions {
   paymentGateway?: PaymentGateway;
@@ -14,19 +12,15 @@ export interface AppModuleOptions {
 }
 
 @Module({
-  imports: [PrismaModule, CatalogModule],
+  imports: [PrismaModule, CatalogModule, PurchasesModule],
   controllers: [AppController],
 })
 export class AppModule {
   static register(options: AppModuleOptions = {}): DynamicModule {
     return {
       module: AppModule,
+      imports: [PaymentsModule.register(options.paymentGateway)],
       ...(options.controllers ? { controllers: options.controllers } : {}),
-      providers: [
-        options.paymentGateway
-          ? { provide: PAYMENT_GATEWAY, useValue: options.paymentGateway }
-          : { provide: PAYMENT_GATEWAY, useClass: SimulatedPaymentGateway },
-      ],
     };
   }
 }

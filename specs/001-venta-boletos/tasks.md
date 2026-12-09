@@ -731,7 +731,7 @@ asíncronas reflejan los contratos del plan (§4).
 
 ## Fase 5 — Backend: compra
 
-- [ ] **T21 — DTO de compra y controladores por canal (validación)**
+- [x] **T21 — DTO de compra y controladores por canal (validación)**
   - RF: RF-18, RF-19, RF-20 (formato), RF-63, RF-64, RF-66, RF-28, RF-36,
     RF-65 (integrado)
   - Prioridad: Obligatorio
@@ -746,8 +746,40 @@ asíncronas reflejan los contratos del plan (§4).
     entera, `RF-63` total cero, `RF-64` tipo repetido, `RF-66` longitudes,
     `RF-28` sin clave o con formato inválido, `RF-36` sin token.
   - Hecho cuando: las pruebas pasan en ambas rutas.
+  - Pruebas: `RF-18: contacto inválido → 400 en web y punto de venta`,
+    `RF-19: pasajeros no coinciden con la cantidad → 400 en web y punto de
+    venta`, `RF-20: cantidad no entera → 400 en web y punto de venta`,
+    `RF-63: total de boletos en cero → 400 en web y punto de venta`,
+    `RF-64: tipo de boleto repetido → 400 en web y punto de venta`,
+    `RF-65: solo espacios cuenta como vacío → 400 en web y punto de venta`,
+    `RF-66: nombre que excede 100 caracteres → 400 en web y punto de venta`,
+    `RF-28: sin clave de idempotencia → 400 en web y punto de venta`,
+    `RF-28: clave con formato inválido → 400 en web y punto de venta`,
+    `RF-36: sin token de pago → 400 en web y punto de venta`
+  - Rojo: `npm test -w backend -- --selectProjects integration
+    --testPathPatterns purchase-validation` salió con código 1. 1 suite
+    fallida, 10 pruebas fallidas. Cada una esperaba 400 y recibió 404 en
+    `POST /api/web/purchases`: la ruta no existía y el assert cortó antes
+    del punto de venta.
+  - Verde: el mismo comando salió con código 0 (10/10), en `POST
+    /web/purchases` y `POST /pos/purchases`. `npm test` salió con código 0:
+    backend 14 suites y 59/59 (las 49 anteriores y 10 de integración de
+    esta validación; Jest reportó 2 proyectos, `unit` e `integration`;
+    `concurrency` sigue sin archivos); frontend 1 suite y 5/5. `npm run
+    lint` y `npm run format:check` salieron con código 0. Jest aplicó las
+    migraciones sobre `tickets_test` y respondió que no había pendientes.
+    No se ejecutaron seed ni reset. El DTO usa `normalizeName` y
+    `normalizeEmail` antes de validar. Correo inválido, pasajeros que no
+    coinciden con la cantidad, cantidad 1.5, total cero, tipo repetido,
+    nombre de 101 caracteres, clave ausente o `abc`, y pago sin token
+    responden 400 `VALIDATION_ERROR` con `details` en ambas rutas. Solo
+    espacios en nombre o correo quedan vacíos y se rechazan. Los
+    controladores delegan en `PurchasesService`, que todavía no registra
+    ni cobra. El tipo de otro viaje sigue en T23, el cobro en T22, la
+    colisión de folio en T26 y la consulta en T29. No se inició T22 ·
+    2026-12-09
 
-- [ ] **T22 — Compra confirmada (camino feliz)**
+- [x] **T22 — Compra confirmada (camino feliz)**
   - RF: RF-11, RF-12, RF-14, RF-15, RF-16, RF-17, RNF-2
   - Prioridad: Obligatorio
   - Depende de: T10, T17, T18, T20, T21
@@ -760,8 +792,43 @@ asíncronas reflejan los contratos del plan (§4).
     `RF-17: canal según la ruta aunque el cuerpo diga otro`, `RNF-2:
     available descontado igual a boletos emitidos`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-11/RF-12: compra mixta confirmada con un boleto por
+    pasajero`, `RF-15/RF-16: el proveedor falso recibe el total`, `RF-17:
+    canal según la ruta aunque el cuerpo diga otro`, `RNF-2: available
+    descontado igual a boletos emitidos`
+  - Rojo: `npm test -w backend -- --selectProjects integration
+    --testPathPatterns confirmed-purchase` salió con código 1. 1 suite
+    fallida, 4 pruebas fallidas. Cada una esperaba 201 y recibió 500:
+    `PurchasesService.create` todavía lanzaba porque el registro no estaba
+    implementado. Jest respondió que no había migraciones pendientes.
+  - Verde: el mismo comando salió con código 0 (4/4). `npm test` salió con
+    código 0: backend 15 suites y 63/63 (las 59 anteriores y 4 de
+    integración de esta compra; Jest reportó 2 proyectos, `unit` e
+    `integration`; `concurrency` sigue sin archivos); frontend 1 suite y
+    5/5. `npm run lint` y `npm run format:check` salieron con código 0.
+    Jest aplicó las migraciones sobre `tickets_test` y respondió que no
+    había pendientes. No se ejecutaron seed ni reset. `POST /web/purchases`
+    y `POST /pos/purchases` responden 201 `Purchase`. La transacción 1
+    descuenta `available` si alcanza (`available >= n`), en orden de id, e
+    inserta la compra `PENDING` con el detalle (cantidad y precio del
+    catálogo), el folio, la clave y `requestHash`. El cobro va después, con
+    el total, `MXN`, el folio, la clave y el token. Si el proveedor aprueba,
+    la transacción 2 deja `CONFIRMED` y un boleto por pasajero. Una compra
+    de 2 generales a 65000 y 1 preferente a 95000 confirma tres boletos
+    (uuid, tipo y nombre normalizado), total 225000; durante el cobro la
+    fila sigue `PENDING`, con dos ítems y cero boletos. El correo de la
+    respuesta va enmascarado (`a***@gmail.com`) y en la base queda
+    `ana@gmail.com`, sin el token. La ruta fija el canal: un cuerpo con
+    `channel` `POS` en web se guarda como `WEB`, y uno con `WEB` en el punto
+    de venta se guarda como `POS`. El disponible baja 2 y 1, igual a los
+    boletos de esa compra, y con los confirmados suma la capacidad. Si el
+    viaje no está, el tipo no es del viaje, el `UPDATE` no afecta filas o
+    el cobro no aprueba, el servicio lanza un error interno: no son el 404,
+    el 400, el 409 ni el 201 `REJECTED` de T23–T25. No hay reintento de
+    folio, idempotencia ni consulta. El frontend sigue con mocks. No se
+    inició T23 · 2026-12-09
 
-- [ ] **T23 — Rechazos que dependen de la base**
+- [x] **T23 — Rechazos que dependen de la base**
   - RF: RF-20 (tipo ajeno al viaje), RF-21, RF-22, RF-23
   - Prioridad: Obligatorio
   - Depende de: T22
@@ -770,8 +837,37 @@ asíncronas reflejan los contratos del plan (§4).
     exceso del máximo → 400`, `RF-22: viaje inexistente → 404`, `RF-23: viaje
     salido → 409 TRIP_DEPARTED sin registro`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-20: tipo de otro viaje → 400`, `RF-21: exceso del máximo →
+    400`, `RF-22: viaje inexistente → 404`, `RF-23: viaje salido → 409
+    TRIP_DEPARTED sin registro`
+  - Rojo: `npm test -w backend -- --selectProjects integration
+    --testPathPatterns purchase-rejections` salió con código 1. 1 suite
+    fallida, 4 pruebas fallidas. `RF-20` esperaba 400 y recibió 500.
+    `RF-21` esperaba 400 y recibió 201. `RF-22` esperaba 404 y recibió 500.
+    `RF-23` esperaba 409 y recibió 201. Jest respondió que no había
+    migraciones pendientes.
+  - Verde: el mismo comando salió con código 0 (4/4). `npm test` salió con
+    código 0: backend 16 suites y 67/67 (las 63 anteriores y 4 de
+    integración de estos rechazos; Jest reportó 2 proyectos, `unit` e
+    `integration`; `concurrency` sigue sin archivos); frontend 1 suite y
+    5/5. `npm run lint` y `npm run format:check` salieron con código 0.
+    Jest aplicó las migraciones sobre `tickets_test` y respondió que no
+    había pendientes. No se ejecutaron seed ni reset. Antes de la
+    transacción 1, `PurchasesService` rechaza en `POST /web/purchases`: un
+    tipo que pertenece a otro viaje responde 400 `VALIDATION_ERROR` con
+    `items.0.ticketTypeId` y «no pertenece al viaje»; 3 boletos cuando
+    `maxTicketsPerPurchase` es 2 (capacidad 10) responden 400 con `items` y
+    «excede el máximo por compra»; el uuid
+    `00000000-0000-4000-8000-000000000000` responde 404 `TRIP_NOT_FOUND`,
+    «No se encontró el viaje.»; un viaje salido hace 2 horas responde 409
+    `TRIP_DEPARTED`, «El viaje ya salió.». En los cuatro no hay compra y no
+    se llama al proveedor. En RF-20, RF-21 y RF-23 el disponible no cambia.
+    El cuerpo no trae `stack`. El cupo insuficiente sigue en T24, el pago
+    rechazado en T25,
+    la colisión de folio en T26, la idempotencia en T27 y la consulta en
+    T29. El frontend sigue con mocks. No se inició T24 · 2026-12-09
 
-- [ ] **T24 — Cupo insuficiente y lugares ocupados durante el cobro**
+- [x] **T24 — Cupo insuficiente y lugares ocupados durante el cobro**
   - RF: RF-24, RF-25, RF-56
   - Prioridad: Obligatorio
   - Depende de: T22
@@ -781,8 +877,39 @@ asíncronas reflejan los contratos del plan (§4).
     409 sin registro`, `RF-25: no se llama al proveedor`, `RF-56: con una
     compra en cobro (proveedor lento) otra compra no ve sus lugares`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-24: cupo insuficiente (también mixto) → 409 sin registro`,
+    `RF-25: no se llama al proveedor`, `RF-56: con una compra en cobro
+    (proveedor lento) otra compra no ve sus lugares`
+  - Rojo: `npm test -w backend -- --selectProjects integration
+    --testPathPatterns insufficient-capacity` salió con código 1. 1 suite
+    fallida, 3 pruebas fallidas. `RF-24`, `RF-25` y `RF-56` esperaban 409 y
+    recibieron 500. En RF-56 la compra en cobro ya estaba `PENDING` con
+    `available` 0; la otra compra no recibía el conflicto de cupo. Jest
+    respondió que no había migraciones pendientes. Un primer intento de
+    RF-56 agotó el tiempo porque la petición en vuelo no se enviaba hasta
+    esperarla; al dispararla, el mismo comando falló por el 500.
+  - Verde: el mismo comando salió con código 0 (3/3). `npm test` salió con
+    código 0: backend 17 suites y 70/70 (las 67 anteriores y 3 de
+    integración de este cupo; Jest reportó 2 proyectos, `unit` e
+    `integration`; `concurrency` sigue sin archivos); frontend 1 suite y
+    5/5. `npm run lint` y `npm run format:check` salieron con código 0.
+    Jest aplicó las migraciones sobre `tickets_test` y respondió que no
+    había pendientes. No se ejecutaron seed ni reset. Si el `UPDATE`
+    condicional afecta 0 filas, la transacción se revierte y `POST
+    /web/purchases` responde 409 `INSUFFICIENT_CAPACITY`, «No hay cupo
+    suficiente.», sin `stack`. Pedir 3 generales cuando hay 2 no deja
+    compra y el disponible sigue en 2. Una mixta de 1 general (hay 5) y 2
+    preferentes (hay 1) tampoco deja compra ni cambia ningún disponible. En
+    el caso de 3 sobre 2 no se llama al proveedor. Con el último lugar
+    apartado por una compra web cuyo proveedor no responde, la fila está
+    `PENDING`, sin boletos y `available` es 0; `POST /pos/purchases` por
+    ese lugar recibe el mismo 409, sin registro y sin segundo cobro. Al
+    aprobar, la primera queda `CONFIRMED` con un boleto. El pago rechazado
+    sigue en T25, la colisión de folio en T26, la idempotencia en T27, la
+    consulta en T29 y las compras simultáneas en T31. El frontend sigue con
+    mocks. No se inició T25 · 2026-12-09
 
-- [ ] **T25 — Pago rechazado, falla y tiempo límite**
+- [x] **T25 — Pago rechazado, falla y tiempo límite**
   - RF: RF-26, RF-54, RF-57, RF-58
   - Prioridad: Obligatorio
   - Depende de: T24
@@ -793,8 +920,36 @@ asíncronas reflejan los contratos del plan (§4).
     boletos`, `RF-57: lugares devueltos`, `RF-58: proveedor que falla o no
     responde → REJECTED y lugares devueltos`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-26/RF-54: rechazo → 201 REJECTED sin boletos`, `RF-57:
+    lugares devueltos`, `RF-58: proveedor que falla o no responde → REJECTED
+    y lugares devueltos`
+  - Rojo: `npm test -w backend -- --selectProjects integration
+    --testPathPatterns payment-rejected` salió con código 1. 1 suite
+    fallida, 3 pruebas fallidas. `RF-26/RF-54`, `RF-57` y `RF-58` esperaban
+    201 y recibieron 500. En RF-58 la prueba se detuvo en la excepción del
+    proveedor; el caso que no responde no llegó a ejecutarse. Jest respondió
+    que no había migraciones pendientes.
+  - Verde: el mismo comando salió con código 0 (3/3). `npm test` salió con
+    código 0: backend 18 suites y 73/73 (las 70 anteriores y 3 de
+    integración de este rechazo; Jest reportó 2 proyectos, `unit` e
+    `integration`; `concurrency` sigue sin archivos); frontend 1 suite y
+    5/5. `npm run lint` y `npm run format:check` salieron con código 0.
+    Jest aplicó las migraciones sobre `tickets_test` y respondió que no
+    había pendientes. No se ejecutaron seed ni reset. Si el proveedor
+    responde `DECLINED`, `POST /web/purchases` responde 201 con la compra
+    `REJECTED`: folio, canal, viaje, contacto con correo enmascarado, ítems
+    y total, sin `tickets`, sin `error` y sin `stack`. La fila queda
+    `REJECTED` y sin boletos. En una mixta de 2 generales (había 8) y 1
+    preferente (había 4), durante el cobro el disponible ya es 6 y 3; al
+    rechazar vuelve a 8 y 4. Si el proveedor lanza un error, pedir 2
+    generales deja el disponible en 6 y la compra `REJECTED` sin boletos.
+    Si no responde y `PAYMENT_TIMEOUT_MS` es 50, la respuesta llega en
+    menos de 10 s, el lugar se devuelve y un `APPROVED` tardío no confirma
+    la compra ni emite boletos. La colisión de folio sigue en T26, la
+    idempotencia en T27, la consulta en T29 y el barrido en T30. El
+    frontend sigue con mocks. No se inició T26 · 2026-12-09
 
-- [ ] **T26 — Reintento ante colisión de folio**
+- [x] **T26 — Reintento ante colisión de folio**
   - RF: RF-13
   - Prioridad: Importante
   - Depende de: T22
@@ -803,8 +958,31 @@ asíncronas reflejan los contratos del plan (§4).
   - Verificación: Integración — `RF-13: generador forzado a repetir un folio
     existente → la compra se registra con otro folio`.
   - Hecho cuando: la prueba pasa.
+  - Pruebas: `RF-13: generador forzado a repetir un folio existente → la
+    compra se registra con otro folio`
+  - Rojo: `npm test -w backend -- --selectProjects integration
+    --testPathPatterns folio-collision` salió con código 1. 1 suite
+    fallida, 1 prueba fallida. Esperaba 201 y recibió 500: el generador
+    devolvió el folio ya ocupado `K7XM4QPA` y la inserción chocó con la
+    restricción única, sin reintento. Jest respondió que no había
+    migraciones pendientes.
+  - Verde: el mismo comando salió con código 0 (1/1). `npm test` salió con
+    código 0: backend 19 suites y 74/74 (las 73 anteriores y 1 de
+    integración de esta colisión; Jest reportó 2 proyectos, `unit` e
+    `integration`; `concurrency` sigue sin archivos); frontend 1 suite y
+    5/5. `npm run lint` y `npm run format:check` salieron con código 0.
+    Jest aplicó las migraciones sobre `tickets_test` y respondió que no
+    había pendientes. No se ejecutaron seed ni reset. Si el folio choca
+    con la restricción única, la transacción 1 se revierte y se genera
+    otro, hasta 3 intentos. Con el generador forzado a devolver primero
+    `K7XM4QPA` (ya registrado en otra compra) y después `ABCDEFGH`,
+    `POST /web/purchases` responde 201 `CONFIRMED` con folio `ABCDEFGH`.
+    La compra previa conserva `K7XM4QPA`. El cobro usa `ABCDEFGH` y el
+    disponible baja 1. La idempotencia sigue en T27, la consulta en T29
+    y el barrido en T30. El frontend sigue con mocks. No se inició T27 ·
+    2026-12-09
 
-- [ ] **T27 — Idempotencia: reintento igual, datos distintos y canales**
+- [x] **T27 — Idempotencia: reintento igual, datos distintos y canales**
   - RF: RF-29, RF-30, RF-51, RF-67
   - Prioridad: Obligatorio
   - Depende de: T25
@@ -814,8 +992,35 @@ asíncronas reflejan los contratos del plan (§4).
     sin cobrar ni descontar`, `RF-30/RF-51: misma clave con otro pasajero o
     token → 409`, `RF-67: misma clave en web y POS → dos compras`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-29: reintento igual devuelve la original sin cobrar ni
+    descontar`, `RF-30/RF-51: misma clave con otro pasajero o token → 409`,
+    `RF-67: misma clave en web y POS → dos compras`
+  - Rojo: `npm test -w backend -- --selectProjects integration
+    --testPathPatterns purchase-idempotency` salió con código 1. 1 suite
+    fallida, 3 pruebas fallidas. RF-29 esperaba 201 en el reintento y
+    recibió 500. RF-30 esperaba 409 y recibió 500. RF-67 creó las dos
+    compras y falló en el reintento de la web: esperaba 201 y recibió 500.
+    No había búsqueda por (canal, clave): la segunda inserción chocaba con
+    la restricción única. Jest respondió que no había migraciones
+    pendientes.
+  - Verde: el mismo comando salió con código 0 (3/3). `npm test` salió con
+    código 0: backend 20 suites y 77/77 (las 74 anteriores y 3 de
+    integración de esta idempotencia; Jest reportó 2 proyectos, `unit` e
+    `integration`; `concurrency` sigue sin archivos); frontend 1 suite y
+    5/5. `npm run lint` y `npm run format:check` salieron con código 0.
+    Jest aplicó las migraciones sobre `tickets_test` y respondió que no
+    había pendientes. No se ejecutaron seed ni reset. Antes de reservar,
+    `PurchasesService` busca por (canal, clave). Si la compra está
+    `CONFIRMED` o `REJECTED` y la huella coincide, responde 201 con el
+    mismo cuerpo, sin otro cobro y sin volver a descontar. Si la huella
+    no coincide, responde 409 `IDEMPOTENCY_KEY_REUSED`. La misma clave en
+    web y punto de venta deja dos compras, y cada reintento devuelve la
+    de su canal. Una clave en `PENDING`, el choque al insertar y el
+    reintento tras un error sin registro siguen en T28. La consulta sigue
+    en T29 y el barrido en T30. El frontend sigue con mocks. No se inició
+    T28 · 2026-12-09
 
-- [ ] **T28 — Idempotencia: compra en cobro, choque de clave y reintento tras error**
+- [x] **T28 — Idempotencia: compra en cobro, choque de clave y reintento tras error**
   - RF: RF-52, RF-53, RF-70, RF-31 (camino del choque)
   - Prioridad: Obligatorio
   - Depende de: T27
@@ -827,8 +1032,46 @@ asíncronas reflejan los contratos del plan (§4).
     `RF-53: tras 409 por cupo, la misma clave se procesa como nueva`,
     `RF-31: choque en la inserción no crea una segunda compra`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-70: clave en cobro → 409 sin otro cobro`, `RF-53: tras 409
+    por cupo, la misma clave se procesa como nueva`, `RF-31: choque en la
+    inserción no crea una segunda compra`
+  - Rojo: `npm test -w backend -- --selectProjects integration
+    --testPathPatterns purchase-idempotency-reservation` salió con código 1.
+    1 suite fallida, 2 pruebas fallidas y 1 aprobada. RF-70 esperaba 409 y
+    recibió 500: la segunda solicitud, con la compra todavía `PENDING`,
+    intentaba insertar otra vez y la restricción única acababa en error
+    interno. RF-31 también esperaba 409 y recibió 500: las dos solicitudes
+    pasaron la búsqueda (esperaban el bloqueo de la fila del tipo) y el
+    choque al insertar no se resolvía como la búsqueda inicial. RF-53 pasó
+    sin código nuevo: el 409 por cupo ya revierte la transacción y no deja
+    fila, así que la misma clave se procesó como compra nueva. No se
+    reescribió: la prueba afirma ese RF (otro folio, un cobro, un boleto y
+    el disponible en 0). Jest respondió que no había migraciones pendientes.
+  - Verde: el mismo comando salió con código 0 (3/3). `npm test` salió con
+    código 0: backend 21 suites y 80/80 (las 77 anteriores y 3 de
+    integración de esta tarea; Jest reportó 2 proyectos, `unit` e
+    `integration`; `concurrency` sigue sin archivos); frontend 1 suite y
+    5/5. `npm run lint` y `npm run format:check` salieron con código 0.
+    Jest aplicó las migraciones sobre `tickets_test` y respondió que no
+    había pendientes. No se ejecutaron seed ni reset. Si la compra de la
+    clave sigue `PENDING`, `POST /web/purchases` responde 409
+    `IDEMPOTENCY_IN_PROGRESS`, «Hay una compra en curso con esta clave.»,
+    sin `stack`, sin otro cobro y sin otra compra; el disponible no baja
+    otra vez. Ocurre igual si el segundo intento trae otro pasajero
+    (RF-70, RF-52). Cuando el primero termina `CONFIRMED`, el reintento
+    igual responde 201 con el mismo cuerpo y sigue habiendo un solo cobro.
+    Si la inserción choca con la restricción única `(channel,
+    idempotencyKey)`, la transacción se revierte y se resuelve como la
+    búsqueda inicial: mientras la ganadora sigue en cobro, la perdedora
+    responde 409 `IDEMPOTENCY_IN_PROGRESS`; queda una compra, un cobro y
+    el disponible baja 1; al aprobar, esa compra queda `CONFIRMED` con un
+    boleto (RF-31). Tras un 409 `INSUFFICIENT_CAPACITY` no queda fila: al
+    liberarse el lugar, la misma clave registra una compra nueva
+    `CONFIRMED` (RF-53, RF-52). La consulta sigue en T29, el barrido en
+    T30 y las compras simultáneas en T31. El frontend sigue con mocks. No
+    se inició T29 · 2026-12-09
 
-- [ ] **T29 — Consulta por folio**
+- [x] **T29 — Consulta por folio**
   - RF: RF-32, RF-33, RF-34, RF-60, RF-62
   - Prioridad: Obligatorio
   - Depende de: T25
@@ -839,8 +1082,37 @@ asíncronas reflejan los contratos del plan (§4).
     `RF-33: boletos solo en confirmada`, `RF-34: folio inexistente → 404`,
     `RF-60: folio con minúsculas y espacios`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-32/RF-62: datos con correo enmascarado`, `RF-33: boletos
+    solo en confirmada`, `RF-34: folio inexistente → 404`, `RF-60: folio con
+    minúsculas y espacios`
+  - Rojo: `npm test -w backend -- --selectProjects integration
+    --testPathPatterns purchase-lookup` salió con código 1. 1 suite fallida,
+    4 pruebas fallidas. `RF-32/RF-62`, `RF-33` y `RF-60` esperaban 200 y
+    recibieron 404: no existía `GET /purchases/:folio`. `RF-34` esperaba 404
+    `PURCHASE_NOT_FOUND`, «No se encontró la compra.», y recibió 404
+    `NOT_FOUND`, «No se encontró el recurso.», tanto para `ZZZZZZZZ` y
+    `no-es-un-folio` como para el folio de una compra que seguía `PENDING`.
+    Jest respondió que no había migraciones pendientes.
+  - Verde: el mismo comando salió con código 0 (4/4). `npm test` salió con
+    código 0: backend 22 suites y 84/84 (las 80 anteriores y 4 de
+    integración de esta consulta; Jest reportó 2 proyectos, `unit` e
+    `integration`; `concurrency` sigue sin archivos); frontend 1 suite y
+    5/5. `npm run lint` y `npm run format:check` salieron con código 0.
+    Jest aplicó las migraciones sobre `tickets_test` y respondió que no
+    había pendientes. No se ejecutaron seed ni reset. `GET /purchases/:folio`
+    normaliza el folio (recorte y mayúsculas) y responde 200 `Purchase`.
+    Una compra `CONFIRMED` trae estado, viaje, contacto `ANA LÓPEZ`, correo
+    `s***@gmail.com` (la fila guarda `sebastian@gmail.com`), total 225000,
+    canal `WEB`, ítems y tres boletos con id, tipo y pasajero (RF-32, RF-62,
+    RF-33). Una `REJECTED` trae los mismos datos de la compra, correo
+    `l***@example.com`, y no incluye `tickets`. Un folio en minúsculas con
+    espacios exteriores devuelve esa compra y el folio en mayúsculas
+    (RF-60). `ZZZZZZZZ`, `no-es-un-folio` y una compra que sigue `PENDING`
+    responden 404 `PURCHASE_NOT_FOUND`, «No se encontró la compra.», sin
+    `stack`; la fila `PENDING` permanece (RF-34). El barrido sigue en T30.
+    El frontend sigue con mocks. No se inició T30 · 2026-12-09
 
-- [ ] **T30 — Barrido de compras *PENDING* al arrancar**
+- [x] **T30 — Barrido de compras *PENDING* al arrancar**
   - RF: RF-57, RF-58 (ningún lugar retenido)
   - Prioridad: Importante
   - Depende de: T25
@@ -849,8 +1121,36 @@ asíncronas reflejan los contratos del plan (§4).
   - Verificación: Integración — `RF-58: una PENDING antigua se barre y
     devuelve sus lugares`, `una PENDING reciente no se toca`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-58: una PENDING antigua se barre y devuelve sus lugares`,
+    `una PENDING reciente no se toca`
+  - Rojo: `npm test -w backend -- --selectProjects integration
+    --testPathPatterns purchase-sweeper` salió con código 1. 1 suite
+    fallida, 1 prueba fallida y 1 aprobada. `RF-58` esperaba que la compra
+    ya no existiera y seguía en la base, con folio `K7XM4QPA` y estado
+    `PENDING`: no había barrido al arrancar. `una PENDING reciente no se
+    toca` pasó sin código nuevo, porque nada borra esa compra. No se
+    reescribió: afirma que una `PENDING` dentro del margen permanece, con
+    su partida y el disponible sin cambios. Jest respondió que no había
+    migraciones pendientes.
+  - Verde: el mismo comando salió con código 0 (2/2). `npm test` salió con
+    código 0: backend 23 suites y 86/86 (las 84 anteriores y 2 de
+    integración de este barrido; Jest reportó 2 proyectos, `unit` e
+    `integration`; `concurrency` sigue sin archivos); frontend 1 suite y
+    5/5. `npm run lint` y `npm run format:check` salieron con código 0.
+    Jest aplicó las migraciones sobre `tickets_test` y respondió que no
+    había pendientes. No se ejecutaron seed ni reset. Al iniciar,
+    `PurchaseSweeper` borra las compras `PENDING` con más de
+    `PAYMENT_TIMEOUT_MS` + 30 s y devuelve sus lugares. Con el tiempo
+    límite en 60000, una `PENDING` de 2 generales y 1 preferente
+    (disponible 6 y 3) más antigua que ese margen desaparece: el
+    disponible vuelve a 8 y 4, y no quedan partidas ni boletos (RF-58,
+    RF-57). Una `CONFIRMED` igual de antigua permanece, folio `HGFEDCBA`,
+    disponible 7. Una `PENDING` de un general dentro del margen (tiempo
+    límite + 15 s) sigue `PENDING`, folio `ABCDEFGH`, con su partida y el
+    disponible en 4. El frontend sigue con mocks. No se inició T31 ·
+    2026-12-09
 
-- [ ] **T31 — Prueba de concurrencia por ambos canales**
+- [x] **T31 — Prueba de concurrencia por ambos canales**
   - RF: RF-27, RF-31, RNF-1, RNF-2
   - Prioridad: Obligatorio
   - Depende de: T28
@@ -864,6 +1164,51 @@ asíncronas reflejan los contratos del plan (§4).
     propósito la condición `available >= n` y restaurándola.
   - Hecho cuando: las pruebas pasan de forma repetida (3 ejecuciones
     seguidas) y la rotura deliberada queda registrada.
+  - Pruebas: `RNF-1/RF-27: exactamente 5 confirmadas, available = 0, 5
+    boletos, el resto 409`, `RF-27: compras mixtas sin interbloqueo ni
+    sobreventa`, `RF-31: misma clave simultánea → una sola compra`,
+    `RNF-2: invariante del contador`
+  - Rojo: la primera ejecución, con el `UPDATE` condicional de T24 todavía
+    en su sitio, salió con código 0 (4/4): la protección ya existía. Se
+    quitó `available: { gte: line.quantity }` en `reservePurchase` y el mismo
+    comando (`npm test -w backend -- --selectProjects concurrency
+    --testPathPatterns concurrent-purchases`) salió con código 1. 1 suite
+    fallida, 2 pruebas fallidas y 2 aprobadas. `RNF-1/RF-27` esperaba
+    `{ 201: 5, 409: 25 }` y recibió `{ 201: 5, 500: 25 }`. Antes de soltar
+    el cobro ya había 5 `PENDING`, `available` 0 y cero boletos, y las otras
+    25 respuestas ya habían terminado: esas 25 fueron 500, no 409
+    `INSUFFICIENT_CAPACITY`. `RF-27` mixta esperaba `{ 201: 3, 409: 27 }` y
+    recibió `{ 201: 3, 500: 27 }`; antes de soltar el cobro había 3
+    `PENDING`, general en 2, preferente en 0 y cero boletos. Sin la
+    condición, el `UPDATE` sigue afectando la fila y no lanza
+    `INSUFFICIENT_CAPACITY`; el `CHECK available >= 0` aborta el decremento
+    de más y el filtro responde 500. El cupo confirmado no quedó negativo.
+    `RF-31` y `RNF-2` pasaron en esa ejecución: esos casos tienen cupo de
+    sobra y no ejercen `available >= n`. Se restauró la condición. Jest
+    respondió que no había migraciones pendientes.
+  - Verde: el mismo comando, tres veces seguidas, salió con código 0 (4/4)
+    en 1.374 s, 1.056 s y 0.919 s. `npm test` salió con código 0: backend
+    24 suites y 90/90 en 3 proyectos (`unit`, `integration` y
+    `concurrency`; las 86 anteriores y 4 de esta prueba); frontend 1 suite
+    y 5/5. `npm run lint` y `npm run format:check` salieron con código 0.
+    Jest aplicó las migraciones sobre `tickets_test` y respondió que no
+    había pendientes. No se ejecutaron seed ni reset. Con el cobro retenido
+    hasta ver el apartado: 30 compras de 1 general (15 web y 15 POS) sobre
+    capacidad 5 dejan 5 `PENDING`, `available` 0 y cero boletos; al aprobar,
+    5 responden 201 `CONFIRMED` con un boleto y el resto 409
+    `INSUFFICIENT_CAPACITY`, «No hay cupo suficiente.», sin `stack`
+    (RNF-1, RF-27). 30 mixtas de 1 general y 1 preferente (capacidades 5 y
+    3, orden de tipos alternado, 15 por canal) terminan todas: 3 confirmadas
+    con dos boletos, el resto 409; general queda en 2 y preferente en 0
+    (RF-27). 30 `POST /web/purchases` con la clave `same-key-01` dejan una
+    sola compra: 1 responde 201 `CONFIRMED` con un boleto y 29 responden
+    409 `IDEMPOTENCY_IN_PROGRESS`, «Hay una compra en curso con esta
+    clave.»; un solo cobro y `available` 29 (RF-31). 30 compras con
+    capacidad 30, 15 web en `DECLINED` y 15 POS en `APPROVED`, pasan de 30
+    `PENDING` con disponible 0 y cero boletos a 15 `CONFIRMED` con un boleto
+    y 15 `REJECTED` con cero; `available` 15 y `available` más los boletos
+    confirmados iguala la capacidad (RNF-2). El frontend sigue con mocks.
+    No se inició T32 · 2026-12-09
 
 ## Fase 6 — Frontend real
 

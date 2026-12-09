@@ -44,8 +44,8 @@ PostgreSQL local de Docker Compose. No son credenciales de producción.
 | `DATABASE_URL_TEST` | Base `tickets_test` de las pruebas de integración y concurrencia. `npm test` la exige y solo acepta ese nombre de base | Sí, para `npm test` |
 | `PORT` | Puerto del backend. Por defecto `3001` | No |
 | `BACKEND_URL` | Origen del backend para el reenvío del frontend | La usan T32 y T36; todavía no se usa |
-| `PAYMENT_SIMULATION_MODE` | `approve`, `decline` o `fail` | Desde T17 la lee `SimulatedPaymentGateway` al cobrar; sin valor, aprueba. Ninguna ruta llama al cobro todavía |
-| `PAYMENT_TIMEOUT_MS` | Tiempo límite del cobro, en milisegundos | La usa el pago simulado; todavía no se usa |
+| `PAYMENT_SIMULATION_MODE` | `approve`, `decline` o `fail` | Desde T17 la lee `SimulatedPaymentGateway` al cobrar; sin valor, aprueba. `decline` devuelve `DECLINED` y `fail` lanza un error; `PurchasesService` registra esa compra como `REJECTED` |
+| `PAYMENT_TIMEOUT_MS` | Tiempo límite del cobro, en milisegundos. Por defecto 5000 | No. Desde T25 la lee `PurchasesService` al cobrar. Si el proveedor no responde a tiempo, la compra queda `REJECTED` y se devuelven los lugares |
 
 `npm run dev` lee `.env` con `node --env-file`. Sin ese archivo el comando no
 arranca.

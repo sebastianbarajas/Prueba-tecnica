@@ -12,6 +12,18 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   isNotEmpty: 'no debe estar vacío',
   isString: 'debe ser texto',
   isCalendarDate: 'debe ser una fecha válida',
+  isEmail: 'debe ser un correo válido',
+  isUuid: 'debe ser un uuid',
+  isInt: 'debe ser un entero',
+  min: 'debe ser mayor o igual a cero',
+  isArray: 'debe ser una lista',
+  arrayNotEmpty: 'no debe estar vacío',
+  passengerCount: 'debe incluir un nombre por boleto',
+  atLeastOneTicket: 'debe solicitar al menos un boleto',
+  uniqueTicketType: 'no debe repetir un tipo de boleto',
+  nameMaxLength: 'no debe exceder 100 caracteres',
+  emailMaxLength: 'no debe exceder 254 caracteres',
+  paymentToken: 'es obligatorio',
 };
 
 export function fieldErrors(
