@@ -77,7 +77,7 @@ Las ejecuta `ui-prototyping`, después de aprobar el mapa de pantallas. Sin
 llamadas a la API: los componentes solo usan `lib/api`, cuyas funciones
 asíncronas reflejan los contratos del plan (§4).
 
-- [ ] **T2 — Base del prototipo: tipos, mocks y módulo de acceso a datos**
+- [x] **T2 — Base del prototipo: tipos, mocks y módulo de acceso a datos**
   - RF: RF-42 (catálogo de mensajes), RNF-3
   - Prioridad: Obligatorio
   - Depende de: T1
@@ -92,8 +92,10 @@ asíncronas reflejan los contratos del plan (§4).
   - Hecho cuando: el build y el lint del frontend pasan, y ningún componente
     importa los mocks directamente (búsqueda de importaciones en `src/frontend/app`
     sin resultados).
+  - Pruebas: `RF-42: muestra cupo insuficiente en español`, `RF-42: muestra viaje ya salido en español`, `RF-42: muestra datos inválidos en español`, `RNF-3: la navegación está en español`, `RNF-3: un código desconocido se explica en español`
+  - Rojo: 1 suite fallida, 0 pruebas ejecutadas (`Cannot find module '../../lib/texts'`), esperado · Verde: `npm test` código 0 (backend sin pruebas, código 0; frontend 5/5). `npm run build -w frontend` correcto, `npm run lint` y `npm run format:check` correctos; búsqueda de importaciones de `mocks` en `src/frontend/app` sin resultados · 2026-12-09
 
-- [ ] **T3 — Prototipo: página de búsqueda y resultados**
+- [x] **T3 — Prototipo: página de búsqueda y resultados**
   - RF: RF-37, RF-50, RF-68, RF-4, RF-5, RF-40, RF-49
   - Prioridad: Obligatorio
   - Depende de: T2
@@ -107,8 +109,24 @@ asíncronas reflejan los contratos del plan (§4).
     muestra carga y luego resultados con tipos, precio y disponibles; un
     viaje agotado aparece marcado y una búsqueda sin coincidencias muestra el
     estado vacío.
+  - Pruebas: verificación manual en `http://localhost:3000` (sin prueba
+    automática; T33 asigna las unitarias de esta pantalla).
+  - Rojo: no aplica (prototipo, verificación Manual).
+  - Verde: en el navegador (1920×1080), Mérida ofrece solo Campeche y Cancún,
+    Cancún solo Mérida y Campeche solo Cancún y Mérida; el destino permanece
+    deshabilitado hasta elegir origen. Con `min` 2026-12-09, la fecha
+    2026-12-08 queda inválida, el botón sigue deshabilitado y se muestra
+    «No puedes elegir una fecha anterior a hoy.» Mérida → Cancún el
+    2026-12-09 muestra «Buscando viajes…» con el botón deshabilitado y luego
+    «No hay viajes para ese origen, destino y fecha.» La misma ruta el
+    2026-12-10 muestra la carga y cinco resultados con hora local (08:30,
+    11:00, 14:00, 16:00 y 23:30), General a $650.00 y Preferente a $950.00 y
+    sus disponibles; solo el de las 16:00 dice «Agotado». `/purchases` sigue
+    en «Consulta por folio». Sin llamadas a `/api` ni errores de página.
+    `npm test` código 0 (backend sin pruebas, código 0; frontend 5/5).
+    `npm run lint` y `npm run format:check` correctos · 2026-12-09
 
-- [ ] **T4 — Prototipo: página de compra (cantidades, contacto, pasajeros, total)**
+- [x] **T4 — Prototipo: página de compra (cantidades, contacto, pasajeros, total)**
   - RF: RF-38, RF-39, RF-61, RF-40
   - Prioridad: Obligatorio
   - Depende de: T3
@@ -121,8 +139,28 @@ asíncronas reflejan los contratos del plan (§4).
     más boletos que el máximo del viaje; los campos de pasajero aparecen y
     desaparecen con las cantidades; el desglose y el total se actualizan; al
     enviar, el botón queda deshabilitado mientras carga.
+  - Pruebas: verificación manual en `http://localhost:3000` (sin prueba
+    automática; T34 asigna las unitarias de esta pantalla).
+  - Rojo: no aplica (prototipo, verificación Manual).
+  - Verde: en el navegador (1920×1080), desde Mérida → Cancún el 2026-12-10
+    el enlace «Comprar» de las 08:30 abre la compra. Pedir 11 generales deja
+    la cantidad en 10, deshabilita ambos «+» y muestra «No puedes sumar más
+    boletos que el máximo de esta compra.» Al bajar a 2 generales y 1
+    preferente aparecen tres pasajeros; al quitar el preferente y un general
+    desaparecen esos campos. El desglose muestra «General: $650.00 × 2 =
+    $1,300.00» y «Preferente: $950.00 × 1 = $950.00», total $2,250.00; con
+    1 general queda «General: $650.00 × 1 = $650.00», total $650.00. Con
+    contacto, correo y pasajero completos, enviar muestra «Enviando la
+    compra…» y deshabilita el botón y el formulario; al terminar sigue en la
+    misma página, sin folio ni error. En el de las 11:00 (2 generales y 1
+    preferente) pedir 5 y 3 deja 2 y 1, con «No hay más lugares disponibles
+    de este tipo.» El de las 16:00 dice «Agotado», cantidades en 0 y «+»
+    deshabilitado. Un viaje inexistente muestra «No se encontró el viaje.»
+    `/purchases` sigue en «Consulta por folio». Sin llamadas a `/api`.
+    `npm test` código 0 (backend sin pruebas, código 0; frontend 5/5).
+    `npm run lint` y `npm run format:check` correctos · 2026-12-09
 
-- [ ] **T5 — Prototipo: resultado de la compra (confirmada, rechazada, error)**
+- [x] **T5 — Prototipo: resultado de la compra (confirmada, rechazada, error)**
   - RF: RF-41, RF-55, RF-69, RF-42
   - Prioridad: Obligatorio
   - Depende de: T4
@@ -136,8 +174,30 @@ asíncronas reflejan los contratos del plan (§4).
   - Hecho cuando: en el navegador se recorren los cuatro resultados (confirmada,
     rechazada con reintento que conserva los datos, cupo insuficiente, viaje
     salido) y cada uno muestra el contenido indicado.
+  - Pruebas: verificación manual en `http://localhost:3000` (sin prueba
+    automática; T35 asigna las unitarias de rechazo y errores, T32 la clave
+    nueva y T39 la E2E del folio).
+  - Rojo: no aplica (prototipo, verificación Manual).
+  - Verde: en el navegador (1920×1080), Mérida → Cancún el 2026-12-10, viaje
+    de las 08:30. Con 1 general, pasajero «Ana López», contacto «Ana López»
+    y ana@example.com, el resultado de demostración «Confirmada» muestra
+    «Enviando la compra…» con el botón deshabilitado y abre
+    `/purchases/AHN6PKEY` con «Folio: AHN6PKEY» y el boleto
+    «General · ANA LÓPEZ». Con «Pago rechazado», pasajero y contacto
+    «Luis Pérez» y luis@example.com, permanece en la compra: «El pago fue
+    rechazado», «No se realizó ningún cobro y no se emitieron boletos.»,
+    folio de soporte ECFE59NB y sin boletos. «Intentar de nuevo» restaura
+    1 general, «Luis Pérez», luis@example.com y total $650.00. «Cupo
+    insuficiente» muestra «No hay cupo suficiente.»; «Viaje ya salido»
+    muestra «El viaje ya salió.»; «Datos inválidos» muestra «Los datos son
+    inválidos.» Esos tres permanecen en la compra, sin folio. `/purchases`
+    sigue en «Consulta por folio» y la búsqueda sigue ofreciendo orígenes.
+    Sin llamadas a `/api`. Recargar el folio pierde la compra de la sesión
+    (el mock vive en memoria) y muestra «No se encontró la compra.»
+    `npm test` código 0 (backend sin pruebas, código 0; frontend 5/5).
+    `npm run lint` y `npm run format:check` correctos · 2026-12-09
 
-- [ ] **T6 — Prototipo: consulta por folio**
+- [x] **T6 — Prototipo: consulta por folio**
   - RF: RF-43, RF-32, RF-33, RF-34, RF-40
   - Prioridad: Obligatorio
   - Depende de: T5
@@ -148,8 +208,25 @@ asíncronas reflejan los contratos del plan (§4).
   - Hecho cuando: consultar un folio mock confirmado muestra estado, viaje,
     contacto con correo enmascarado, total, canal y boletos; uno rechazado no
     muestra boletos; uno inexistente muestra "no encontrado".
+  - Pruebas: verificación manual en `http://localhost:3000` (sin prueba
+    automática; T29 asigna la integración de la consulta y T39 la E2E).
+  - Rojo: no aplica (prototipo, verificación Manual).
+  - Verde: en el navegador (1920×1080), `/purchases` muestra el formulario.
+    Con el folio vacío o solo espacios, «Consultar» permanece deshabilitado.
+    Con K7XM4QPA el botón pasa a «Consultando la compra…» y queda
+    deshabilitado, igual que el campo; abre `/purchases/K7XM4QPA` con estado
+    Confirmada, viaje Mérida → Cancún, salida 10 dic 2026, 16:00, contacto
+    PASAJERO DE EJEMPLO, correo p***@example.com, total $1,300.00, canal Web
+    y boletos «General · GENERAL 1» y «General · GENERAL 2» con identificador.
+    B7NP4QRS muestra «Cargando la compra…» y luego estado Rechazada, contacto
+    LUIS PÉREZ, correo l***@example.com, total $650.00, canal Web y sin
+    boletos. ZZZZZZZZ muestra «No se encontró la compra.». La búsqueda sigue
+    ofreciendo orígenes y la compra de las 08:30 sigue enviando y abriendo el
+    folio con el boleto «General · ANA LÓPEZ». Sin llamadas a `/api`.
+    `npm test` código 0 (backend sin pruebas, código 0; frontend 5/5).
+    `npm run lint` y `npm run format:check` correctos · 2026-12-09
 
-- [ ] **T7 — Prototipo: recorrido completo y revisión**
+- [x] **T7 — Prototipo: recorrido completo y revisión**
   - RF: RF-37 a RF-43, RF-50, RF-55, RF-61, RF-68, RF-69
   - Prioridad: Obligatorio
   - Depende de: T6
@@ -160,6 +237,55 @@ asíncronas reflejan los contratos del plan (§4).
   - Hecho cuando: el build del frontend pasa, la lista de comprobación queda
     registrada con su resultado y los hallazgos (si los hay) se entregan al
     desarrollador antes de continuar.
+  - Pruebas: verificación manual en `http://localhost:3000` (escritorio
+    1280×800 y móvil 390×844) y comando `npm run build -w frontend`. Sin
+    prueba automática nueva (T32, T33, T34, T35 y T39 siguen pendientes).
+  - Rojo: no aplica (prototipo, verificación Manual y Comando).
+  - Verde: `npm run build -w frontend` correcto (Next.js 16.5.1, TypeScript
+    y 4 páginas estáticas). `npm test` código 0 (backend sin pruebas, código
+    0; frontend 5/5). `npm run lint` y `npm run format:check` correctos.
+    Recorrido en el navegador, 2026-12-09: Mérida → Cancún el 2026-12-10
+    muestra cinco viajes (08:30, 11:00, 14:00, 16:00 «Agotado», 23:30). La
+    compra de las 08:30 con 2 generales y 1 preferente muestra desglose
+    $2,250.00, «Enviando la compra…» con el formulario deshabilitado y abre
+    `/purchases/SDWDU8R5` con folio, boletos «General · ANA LÓPEZ»,
+    «General · LUIS PÉREZ» y «Preferente · MARÍA RUIZ», contacto enmascarado
+    y total $2,250.00. Consultar `sdwdu8r5` vuelve a esa compra. K7XM4QPA
+    muestra la confirmada de ejemplo; B7NP4QRS, la rechazada sin boletos;
+    ZZZZZZZZ, «No se encontró la compra.». El rechazo permanece en la compra
+    («El pago fue rechazado», sin cobro ni boletos, folio CZ2VSVVA) e
+    «Intentar de nuevo» conserva 1 general, «Luis Pérez», luis@example.com y
+    $650.00. Cupo, viaje salido y datos inválidos muestran el mensaje en
+    español y no abren folio. Pedir 11 generales deja 10. Fecha 2026-12-08
+    inválida y botón deshabilitado; el 2026-12-09, estado vacío. «Buscar
+    viajes» reinicia el formulario. El de las 16:00 dice «Agotado» y
+    deshabilita «+». Sin llamadas a `/api` ni a otro host; el log de
+    desarrollo no muestra errores de la aplicación. Móvil 390×844: la misma
+    búsqueda y la compra caben sin desborde horizontal.
+  - Lista de comprobación (§13), 2026-12-09:
+    - Cobertura: rutas `/`, `/trips/[tripId]`, `/purchases` y
+      `/purchases/[folio]` recorridas y trazadas a sus RF. Los datos de
+      SDWDU8R5 se mantienen de la compra a la consulta. Se puede iniciar,
+      completar y reiniciar. Hay vacío, éxito, rechazo, errores y no
+      encontrado. El canal POS no tiene pantalla en el prototipo (la API lo
+      cubre a partir de T17); el detalle web muestra canal Web.
+    - Integridad: los mocks solo los importa `lib/api.ts`. Los avisos dicen
+      que no hay reserva ni cobro. No hay base de datos ni pago real. Las
+      únicas peticiones observadas van a `localhost:3000` (documento, assets
+      y RSC de Next con `?_rsc=`); ninguna a `:3001/api` ni a un host
+      externo. `console.error` no registró nada mientras el gancho estuvo
+      activo.
+    - Calidad: build, lint, formato y suite en verde. Formularios con
+      etiqueta; la fecha anterior y el folio en blanco dejan el botón
+      deshabilitado. Con «Buscar viajes» enfocado, Enter volvió a `/`. Tab
+      y ArrowDown de la herramienta no movieron el foco ni el `<select>`, y
+      Enter sobre «+» no sumó un boleto: los controles son nativos, con
+      nombre accesible y `focus-visible:outline`, pero el teclado completo
+      no quedó demostrado por la herramienta. Viewports 1280×800 y 390×844
+      sin desborde (`scrollWidth` igual a `clientWidth`).
+  - Hallazgos para Clarificación: ninguno. La clave de idempotencia nueva de
+    RF-69 no es visible; sigue en T32. Recargar pierde la compra de la
+    sesión (el mock vive en memoria), igual que en T5.
 
 ## Fase 2 — Base de datos
 
