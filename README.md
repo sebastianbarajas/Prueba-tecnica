@@ -7,11 +7,12 @@ El flujo de compra de la API todavía no está implementado.
 
 ## 1. Tecnologías
 
-Versiones fijadas en T1:
+Versiones fijadas en T1. T12 añadió class-validator y class-transformer.
 
 - Node.js 24 y npm
 - TypeScript 5.9.3
 - NestJS 11.2.12 (API en el puerto 3001, prefijo `/api`)
+- class-validator 0.15.1 y class-transformer 0.5.1 (validación de la API)
 - Next.js 16.5.1, React 19.3.1 y Tailwind CSS 4.3.5 (cliente en el puerto 3000)
 - Prisma 6.19.3 y PostgreSQL 17.12
 - Jest 30.5.2, Supertest 7.3.2 y Playwright 1.65.2
@@ -186,13 +187,13 @@ npm run format:check
 `npm test` necesita el contenedor `db` en marcha. Antes de cada archivo de
 integración o concurrencia vacía las tablas de negocio de `tickets_test`.
 
-**Verificado** (2026-12-09, al cerrar T11):
+**Verificado** (2026-12-09, al cerrar T12):
 
-- `docker compose up -d db` ya tenía el contenedor en marcha y `npm test`
-  salió con código 0. El backend ejecutó 3 suites y 15 pruebas contra
-  `tickets_test` (2 de humo, 7 de restricciones `CHECK` y 6 del seed). El
-  frontend ejecutó 1 suite y 5 pruebas, todas pasaron.
-  `src/backend/test/unit` y `src/backend/test/concurrency` siguen sin pruebas.
+- `npm test` salió con código 0. El backend ejecutó 5 suites y 21 pruebas
+  contra `tickets_test` (2 de humo, 7 de restricciones `CHECK`, 6 del seed,
+  3 unitarias de errores y 3 de integración de errores). El frontend ejecutó
+  1 suite y 5 pruebas, todas pasaron. `src/backend/test/concurrency` sigue
+  sin pruebas.
 - `npm run lint` y `npm run format:check` salieron con código 0.
 
 `npm run test:e2e` está previsto para T39. Playwright está configurado en
@@ -206,7 +207,9 @@ puerto estaba libre.
 
 ## 10. Limitaciones conocidas
 
-- La API solo responde en `GET /api`.
+- La API de negocio todavía no está. `GET /api` responde `{"status":"ok"}`.
+  Cualquier otra ruta, y un cuerpo que no pasa la validación, responden el
+  cuerpo de error uniforme (T12).
 - `docker compose up --build` y `test:e2e` no están verificados.
 - `npm test` necesita el contenedor `db`, porque el arranque de Jest ejecuta
   el script de `tickets_test` con `docker compose exec`.
@@ -215,8 +218,10 @@ puerto estaba libre.
 
 El detalle aprobado está en
 [`docs/engineering-decisions.md`](docs/engineering-decisions.md). Lo que sigue
-está decidido. La estructura del modelo ya está en la migración inicial; el
-resto de la arquitectura de compra sigue sin implementar.
+está decidido. La estructura del modelo ya está en la migración inicial. T12
+dejó el cuerpo de error uniforme y la validación global en el backend
+(DEC-013, DEC-019). El resto de la arquitectura de compra sigue sin
+implementar.
 
 - **Modelo de datos.** Lugares, viajes, tipos de boleto, compras, partidas y
   boletos, con el cupo en un contador por tipo (DEC-017). T8 creó esas tablas,

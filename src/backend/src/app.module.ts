@@ -1,5 +1,6 @@
 import { DynamicModule, Module, Type } from '@nestjs/common';
 import { AppController } from './app.controller';
+import { CatalogModule } from './catalog/catalog.module';
 import {
   PAYMENT_GATEWAY,
   type PaymentGateway,
@@ -12,7 +13,7 @@ export interface AppModuleOptions {
 }
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, CatalogModule],
   controllers: [AppController],
 })
 export class AppModule {

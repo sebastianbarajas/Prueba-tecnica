@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ArgumentsHost } from '@nestjs/common';
+import { ArgumentsHost, ConsoleLogger, Logger } from '@nestjs/common';
 import { IsNotEmpty } from 'class-validator';
 import { DomainError } from '../../src/common/domain-error';
 import { HttpExceptionFilter } from '../../src/common/http-exception.filter';
@@ -28,6 +28,14 @@ function captureResponse(): {
 
 describe('errores de dominio', () => {
   const filter = new HttpExceptionFilter();
+
+  beforeAll(() => {
+    Logger.overrideLogger(false);
+  });
+
+  afterAll(() => {
+    Logger.overrideLogger(new ConsoleLogger());
+  });
 
   it('RF-35: un error inesperado responde 500 INTERNAL_ERROR sin trazas', () => {
     const { host, status, json } = captureResponse();
@@ -64,10 +72,7 @@ describe('errores de dominio', () => {
     const pipe = createValidationPipe();
     let thrown: unknown;
     try {
-      await pipe.transform(
-        { name: '' },
-        { type: 'body', metatype: NameBody },
-      );
+      await pipe.transform({ name: '' }, { type: 'body', metatype: NameBody });
     } catch (error: unknown) {
       thrown = error;
     }

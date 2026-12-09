@@ -440,7 +440,7 @@ asíncronas reflejan los contratos del plan (§4).
 
 ## Fase 3 — Backend: base común y catálogo
 
-- [ ] **T12 — Errores uniformes y validación global**
+- [x] **T12 — Errores uniformes y validación global**
   - RF: RF-35, RF-2 (base)
   - Prioridad: Obligatorio
   - Depende de: T9
@@ -452,8 +452,30 @@ asíncronas reflejan los contratos del plan (§4).
     responde con el cuerpo uniforme`.
   - Hecho cuando: las pruebas pasan y ninguna respuesta de error incluye la
     traza.
+  - Pruebas: `RF-35: un error inesperado responde 500 INTERNAL_ERROR sin
+    trazas` (unitaria e integración), `RF-35: una ruta inexistente responde
+    con el cuerpo uniforme`, `RF-35: un error de dominio responde con el
+    cuerpo uniforme`, `RF-2: la validación global responde 400
+    VALIDATION_ERROR con mensaje en español` (unitaria e integración)
+  - Rojo: `npm test -w backend -- --selectProjects unit --runInBand
+    --testPathPatterns http-errors` salió con código 1. 1 suite fallida, 0
+    pruebas. Jest: `Cannot find module '../../src/common/domain-error'`.
+    El mismo comando con `--selectProjects integration` salió con código 1.
+    3 pruebas fallidas: el error inesperado respondió
+    `{ message: "Internal server error", statusCode: 500 }`; la ruta
+    inexistente respondió
+    `{ error: "Not Found", message: "Cannot GET /api/ruta-inexistente", statusCode: 404 }`;
+    la validación respondió 201 en lugar de 400.
+  - Verde: esos dos comandos, ya con el filtro y el `ValidationPipe`, salieron
+    con código 0 (6/6). `npm test` salió con código 0: backend 5 suites y
+    21/21 contra `tickets_test` (las 15 anteriores, 3 unitarias y 3 de
+    integración de errores); frontend 1 suite y 5/5. `concurrency` sigue sin
+    archivos. `npm run lint` y `npm run format:check` salieron con código 0.
+    Las respuestas de error afirmadas no incluyen `SECRET_STACK_TOKEN`,
+    `stack` ni el texto en inglés de class-validator. No se ejecutaron seed
+    ni reset · 2026-12-09
 
-- [ ] **T13 — Orígenes y destinos**
+- [x] **T13 — Orígenes y destinos**
   - RF: RF-47, RF-48
   - Prioridad: Obligatorio
   - Depende de: T11, T12
@@ -464,8 +486,20 @@ asíncronas reflejan los contratos del plan (§4).
     incluidos agotados`, `RF-48: destinos del origen`, `origen inexistente →
     lista vacía`, `falta origin → 400`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-47: solo orígenes con viajes futuros, incluidos agotados`,
+    `RF-48: destinos del origen`, `origen inexistente → lista vacía`,
+    `falta origin → 400`
+  - Rojo: `npm test -w backend -- --selectProjects integration --runInBand
+    --testPathPatterns origins-destinations` salió con código 1. 1 suite
+    fallida, 4 pruebas. Las tres de lista esperaban 200 y recibieron 404;
+    `falta origin → 400` esperaba 400 y recibió 404.
+  - Verde: el mismo comando salió con código 0 (4/4). `npm test` salió con
+    código 0: backend 6 suites y 25/25 contra `tickets_test` (las 21
+    anteriores y 4 de orígenes y destinos); frontend 1 suite y 5/5.
+    `concurrency` sigue sin archivos. `npm run lint` y `npm run format:check`
+    salieron con código 0. No se ejecutaron seed ni reset · 2026-12-09
 
-- [ ] **T14 — Búsqueda de viajes por día local**
+- [x] **T14 — Búsqueda de viajes por día local**
   - RF: RF-1, RF-2, RF-3, RF-49
   - Prioridad: Obligatorio
   - Depende de: T13
@@ -477,8 +511,24 @@ asíncronas reflejan los contratos del plan (§4).
     excluye el viaje ya salido`, `RF-49: sin coincidencias o lugar inexistente
     → lista vacía`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-1: viaje cerca de medianoche cae en el día del origen`,
+    `RF-2: parámetro faltante o fecha inválida → 400`, `RF-3: excluye el
+    viaje ya salido`, `RF-49: sin coincidencias o lugar inexistente → lista
+    vacía`
+  - Rojo: `npm test -w backend -- --selectProjects integration --runInBand
+    --testPathPatterns trip-search` salió con código 1. 1 suite fallida, 4
+    pruebas. Las cuatro esperaban 200 o 400 y recibieron 404: `GET /trips`
+    aún no existía.
+  - Verde: el mismo comando salió con código 0 (4/4). `npm test` salió con
+    código 0: backend 7 suites y 29/29 contra `tickets_test` (las 25
+    anteriores y 4 de búsqueda); frontend 1 suite y 5/5. `concurrency` sigue
+    sin archivos. `npm run lint` y `npm run format:check` salieron con código
+    0. La base de desarrollo ya estaba en marcha (`venta-boletos-db-1`,
+    healthy); no se ejecutaron seed ni reset. Cada resultado es `{ id }`.
+    Tipos, `soldOut` y la hora con desfase quedan en T15; el detalle, en T16
+    · 2026-12-09
 
-- [ ] **T15 — Forma del resultado de búsqueda**
+- [x] **T15 — Forma del resultado de búsqueda**
   - RF: RF-4, RF-5, RF-9, RF-6 (formato de hora)
   - Prioridad: Obligatorio
   - Depende de: T14
@@ -489,8 +539,28 @@ asíncronas reflejan los contratos del plan (§4).
     viaje con generales agotados y preferentes libres no está agotado`,
     `RF-6: hora con desfase del origen`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-4: incluye tipos con precio y disponibles`, `RF-5: agotado
+    solo si ningún tipo tiene lugares`, `RF-9: viaje con generales agotados y
+    preferentes libres no está agotado`, `RF-6: hora con desfase del origen`
+  - Rojo: `npm test -w backend -- --selectProjects integration --runInBand
+    --testPathPatterns trip-summary` salió con código 1. 1 suite fallida, 4
+    pruebas. `GET /trips` seguía respondiendo 200 con solo `{ id }`: RF-4
+    esperaba el `TripSummary` y recibió únicamente `id`; RF-5 esperaba
+    `soldOut` true y recibió `undefined`; RF-9 esperaba false y recibió
+    `undefined`; RF-6 esperaba `originTimezone` `America/Merida` y recibió
+    `undefined`.
+  - Verde: el mismo comando salió con código 0 (4/4). `npm test` salió con
+    código 0: backend 8 suites y 33/33 contra `tickets_test` (las 29
+    anteriores y 4 de la forma del resultado); frontend 1 suite y 5/5.
+    `concurrency` sigue sin archivos. `npm run lint` y `npm run format:check`
+    salieron con código 0. La base de desarrollo ya estaba en marcha
+    (`venta-boletos-db-1`, healthy); no se ejecutaron seed ni reset. Cada
+    resultado es `TripSummary` (`id`, `origin`, `destination`,
+    `originTimezone`, `departureAt` con desfase, `soldOut`, `ticketTypes` con
+    `id`, `name`, `priceCents` y `available`), sin `maxTicketsPerPurchase`.
+    El detalle sigue en T16 · 2026-12-09
 
-- [ ] **T16 — Detalle de viaje**
+- [x] **T16 — Detalle de viaje**
   - RF: RF-6, RF-7, RF-10
   - Prioridad: Obligatorio
   - Depende de: T15
@@ -500,6 +570,31 @@ asíncronas reflejan los contratos del plan (§4).
   - Verificación: Integración — `RF-6: detalle con hora local y máximo`,
     `RF-7: id inexistente o mal formado → 404`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-6: detalle con hora local y máximo`, `RF-7: id inexistente
+    o mal formado → 404`
+  - Rojo: `npm test -w backend -- --selectProjects integration --runInBand
+    --testPathPatterns trip-detail` salió con código 1. 1 suite fallida, 2
+    pruebas. `GET /trips/:tripId` no existía. RF-6 esperaba 200 y recibió
+    404. RF-7 esperaba 404 `TRIP_NOT_FOUND` («No se encontró el viaje.») y
+    recibió 404 `NOT_FOUND` («No se encontró el recurso.»). Jest cortó el
+    bucle en el id inexistente
+    `00000000-0000-4000-8000-000000000000`; la misma prueba ya había pedido
+    `no-es-un-uuid` y esa ruta tampoco existía.
+  - Verde: el mismo comando salió con código 0 (2/2). `npm test` salió con
+    código 0: backend 9 suites y 35/35 contra `tickets_test` (las 33
+    anteriores y 2 del detalle; Jest reportó 2 proyectos, `unit` e
+    `integration`; `concurrency` sigue sin archivos); frontend 1 suite y
+    5/5. `npm run lint` y `npm run format:check` salieron con código 0. La
+    base de desarrollo ya estaba en marcha (`venta-boletos-db-1`, healthy);
+    no se ejecutaron seed ni reset. `GET /trips/:tripId` responde
+    `TripDetail`: `id`, `origin`, `destination`, `originTimezone`,
+    `departureAt` con desfase del origen (`T23:30:00-06:00` en
+    `America/Merida`), `soldOut`, `maxTicketsPerPurchase` (10, el default de
+    la columna; la prueba no lo fija) y `ticketTypes` con `id`, `name`,
+    `priceCents` y `available`. Un id inexistente o `no-es-un-uuid` responde
+    404 `TRIP_NOT_FOUND` con mensaje «No se encontró el viaje.», sin `stack`.
+    La búsqueda sigue sin `maxTicketsPerPurchase`. No se inició T17 ·
+    2026-12-09
 
 ## Fase 4 — Backend: pago y utilidades de compra
 

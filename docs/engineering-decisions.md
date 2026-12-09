@@ -332,8 +332,15 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   guarda, en el Plan).
 - **Riesgos:** conversiones de zona horaria mal probadas; requiere casos de
   prueba cerca de la medianoche.
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T14 y T15 (2026-12-09). `GET /trips` acota el
+  día con `AT TIME ZONE` de la zona del origen y excluye lo ya salido
+  comparando instantes (`departureAt > now()`). T15 formatea `departureAt` del
+  resultado de búsqueda con `Intl` (`longOffset`) en ISO 8601 y el desfase del
+  origen. El mismo formato en `GET /trips/:tripId` sigue en T16. La
+  comprobación al comprar (RF-23) sigue pendiente.
+- **Evidencia de validación:** T14. `RF-1: viaje cerca de medianoche cae en el
+  día del origen` y `RF-3: excluye el viaje ya salido`, contra `tickets_test`.
+  T15. `RF-6: hora con desfase del origen` (Mérida `-06:00`, Cancún `-05:00`).
 
 ### DEC-010: Pago simulado con datos de prueba
 
@@ -380,8 +387,16 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
 - **Consecuencias:** la API expone orígenes y destinos por origen.
 - **Riesgos:** un cliente de la API que escriba mal un lugar recibe una lista
   vacía sin indicación del error.
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T13 (2026-12-09). `GET /origins` y
+  `GET /destinations?origin=` devuelven lugares con al menos un viaje futuro,
+  aunque esté agotado. Un origen inexistente o sin viajes futuros responde
+  lista vacía; falta `origin` responde 400. T14 (2026-12-09) deja
+  `GET /trips` con filtros válidos sin coincidencias, lugar inexistente o
+  fecha pasada en 200 y lista vacía (RF-49). La interfaz sigue con datos mock.
+- **Evidencia de validación:** T13. `RF-47: solo orígenes con viajes futuros,
+  incluidos agotados`, `RF-48: destinos del origen`, `origen inexistente →
+  lista vacía` y `falta origin → 400`, contra `tickets_test`. T14.
+  `RF-49: sin coincidencias o lugar inexistente → lista vacía`.
 
 ### DEC-012: Módulo central de textos de la interfaz, sin librería de i18n
 
@@ -422,8 +437,13 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   DEC-012.
 - **Riesgos:** el catálogo de códigos debe mantenerse sincronizado entre API y
   frontend.
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T12 (2026-12-09). El catálogo y `DomainError`
+  están en `src/backend/src/common`. Los códigos de DEC-019 tienen mensaje en
+  español. Una ruta inexistente usa `NOT_FOUND` (`No se encontró el recurso.`),
+  código que el plan no enumeraba, con el mismo cuerpo. El frontend conserva su
+  copia y no se modificó.
+- **Evidencia de validación:** T12. Falta que cada código salga del endpoint
+  que lo provoca.
 
 ### DEC-014: Lugares ocupados durante el cobro
 
@@ -713,8 +733,24 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   (DEC-012).
 - **Riesgos:** comparación exacta de nombres de lugar (DEC-011); el catálogo
   de códigos debe mantenerse sincronizado (DEC-013).
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T12, T13 y T14 (2026-12-09). El filtro global
+  responde `{ "error": { "code", "message", "details"? } }`. T13 añade
+  `GET /origins` y `GET /destinations?origin=` (400 `VALIDATION_ERROR` si
+  falta `origin`). T14 añade `GET /trips`: 400 `VALIDATION_ERROR` si falta un
+  parámetro o la fecha no es de calendario, y 200 con lista vacía si no hay
+  coincidencias. T15 devuelve `TripSummary`: `id`, `origin`, `destination`,
+  `originTimezone`, `departureAt` con el desfase del origen, `soldOut` y
+  `ticketTypes` (`id`, `name`, `priceCents`, `available`), sin
+  `maxTicketsPerPurchase`. `GET /trips/:tripId` sigue en T16. El resto de
+  rutas del contrato sigue pendiente.
+- **Evidencia de validación:** T12 comprobó 400 `VALIDATION_ERROR`, 404
+  `NOT_FOUND` en una ruta inexistente, 500 `INTERNAL_ERROR` sin traza en el
+  cuerpo y, en unitaria, un `DomainError` 409 `INSUFFICIENT_CAPACITY`. T13
+  comprobó el 400 de `GET /destinations` sin `origin` y con `origin` vacío.
+  T14 comprobó el 400 de `GET /trips` y la lista vacía. T15 comprobó tipos con
+  precio y disponibles, `soldOut` solo si ningún tipo tiene lugares, el caso
+  mixto y la hora con desfase. No se ejercitaron el detalle del viaje ni los
+  endpoints de compra.
 
 ### DEC-020: Parámetros operativos de la compra
 
@@ -863,7 +899,8 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   Prisma 6.19.3, PostgreSQL 17.12, ESLint 10.16.0 con typescript-eslint
   8.75.0, Prettier 3.10.2, Jest 30.5.2, ts-jest 29.4.15, Supertest 7.3.2,
   `@types/supertest` 7.2.1 (Supertest 7.3.2 no publica tipos) y Playwright
-  1.65.2.
+  1.65.2. T12 instaló `class-validator` 0.15.1 y `class-transformer` 0.5.1,
+  ya previstos en esta decisión.
   TypeScript se queda en la línea 5 porque DEC-022 la fija y typescript-eslint
   8 exige `<6.1`. NestJS se queda en 11, no en 12. Prisma se queda en 6.19.3:
   Prisma 7 exige un adaptador de driver y mueve la URL a `prisma.config.ts`,
@@ -1025,3 +1062,14 @@ Planeado (no implementado). Registro de una compra (diagrama en el plan, §5):
 - 2026-12-09: T11, seed con fechas relativas y `db:reset`. DEC-017 y DEC-022
   quedan con el catálogo del plan (§3.1) en `src/database/seed.ts`. La huella
   de compra y el apartado condicional siguen pendientes.
+- 2026-12-09: T12, errores uniformes y validación global. DEC-013 y DEC-019
+  quedan con el catálogo, `DomainError` y el filtro en el backend. DEC-022:
+  `class-validator` 0.15.1 y `class-transformer` 0.5.1. Una ruta inexistente
+  usa `NOT_FOUND`.
+- 2026-12-09: T14, búsqueda de viajes por día local. DEC-009 queda con el
+  filtro por la zona del origen y la exclusión de viajes ya salidos. DEC-011
+  y DEC-019 quedan con `GET /trips` (400 si la fecha es inválida; lista vacía
+  sin coincidencias). La forma `TripSummary` y el detalle siguen pendientes.
+- 2026-12-09: T15, forma del resultado de búsqueda. DEC-009 queda con
+  `departureAt` en ISO 8601 y el desfase del origen vía `Intl` en `GET /trips`.
+  DEC-019 queda con `TripSummary`. El detalle sigue en T16.

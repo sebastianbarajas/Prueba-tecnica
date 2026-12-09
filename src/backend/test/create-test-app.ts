@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { INestApplication, Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { configureHttp } from '../src/common/configure-http';
 import { AppModule } from '../src/app.module';
 import { PaymentGateway } from '../src/payments/payment-gateway';
 
@@ -19,8 +20,7 @@ export async function createTestApp(
     }),
     { logger: false },
   );
-  app.setGlobalPrefix('api');
-  app.enableShutdownHooks();
+  configureHttp(app);
   await app.init();
   return app;
 }
