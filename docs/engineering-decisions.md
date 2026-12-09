@@ -802,8 +802,23 @@ Aprobado en el Plan (DEC-017); pendiente de implementar.
   medianoche pasa a integración (DEC-021).
 - **Riesgos:** olvidar `BACKEND_URL` al construir el frontend en Docker;
   conflicto con un PostgreSQL local en el puerto 5432 (puerto configurable).
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T1 (2026-12-09). Quedaron fijadas las
+  versiones: Node.js 24 (`engines` `>=24 <25`), TypeScript 5.9.3, NestJS
+  11.2.12 (CLI 11.0.24), Next.js 16.5.1, React 19.3.1, Tailwind CSS 4.3.5,
+  Prisma 6.19.3, PostgreSQL 17.12, ESLint 10.16.0 con typescript-eslint
+  8.75.0, Prettier 3.10.2, Jest 30.5.2, ts-jest 29.4.15 y Playwright 1.65.2.
+  TypeScript se queda en la línea 5 porque DEC-022 la fija y typescript-eslint
+  8 exige `<6.1`. NestJS se queda en 11, no en 12. Prisma se queda en 6.19.3:
+  Prisma 7 exige un adaptador de driver y mueve la URL a `prisma.config.ts`,
+  y el plan usa el cliente clásico con `url = env("DATABASE_URL")`. Prisma 8
+  sigue en release candidate. El esqueleto (workspaces, `strict`, Nest en
+  `:3001` con prefijo `/api`, Next en `:3000`, esquema Prisma sin modelos,
+  Compose solo con `db`, Jest y Playwright sin pruebas) está en el
+  repositorio. Siguen pendientes el reenvío `/api`, los Dockerfiles, el seed,
+  la base `tickets_test` y publicar el backend solo en `127.0.0.1`.
+- **Evidencia de validación:** T1 verificó `npm install`, `docker compose up
+  -d db`, `npm run dev`, `npm test` (sin pruebas, código 0), `npm run lint` y
+  `npm run format:check`. El resto de esta decisión no está validado.
 
 ### DEC-023: Rojo por rotura deliberada del código cuando el comportamiento ya existe
 
@@ -928,3 +943,6 @@ Planeado (no implementado). Registro de una compra (diagrama en el plan, §5):
   públicas, backend publicado en `127.0.0.1` (DEC-022; mitigación en DEC-003).
 - 2026-12-09: Tareas; DEC-023, rojo por rotura deliberada del código cuando el
   comportamiento ya existe.
+- 2026-12-09: T1, arranque. DEC-022 parcialmente implementada; versiones
+  exactas registradas en su implementación. Prisma 6.19.3, no 7: el plan
+  mantiene el cliente clásico y la URL en el esquema.

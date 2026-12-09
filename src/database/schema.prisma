@@ -1,0 +1,10 @@
+// Models are added with the initial migration (T8).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}

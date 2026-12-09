@@ -1,0 +1,11 @@
+node_modules
+dist
+.next
+**/next-env.d.ts
+coverage
+package-lock.json
+playwright-report
+test-results
+blob-report
+.agents
+*.md

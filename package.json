@@ -1,0 +1,33 @@
+{
+  "name": "venta-boletos",
+  "private": true,
+  "version": "0.0.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "workspaces": [
+    "src/backend",
+    "src/frontend"
+  ],
+  "scripts": {
+    "dev": "node --env-file=.env scripts/dev.mjs",
+    "test": "npm test --workspaces --if-present",
+    "test:e2e": "playwright test",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "db:migrate": "prisma migrate dev --schema src/database/schema.prisma",
+    "db:seed": "node --experimental-strip-types src/database/seed.ts",
+    "db:reset": "prisma migrate reset --schema src/database/schema.prisma --force && node --experimental-strip-types src/database/seed.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
+    "prisma": "6.19.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

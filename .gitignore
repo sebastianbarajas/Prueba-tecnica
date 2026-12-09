@@ -11,3 +11,12 @@ prompts.md
 !.env.example
 node_modules/
 .vscode/
+
+# Compilación y pruebas
+dist/
+.next/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+*.tsbuildinfo

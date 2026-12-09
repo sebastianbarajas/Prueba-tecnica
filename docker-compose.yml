@@ -1,0 +1,21 @@
+name: venta-boletos
+
+services:
+  db:
+    image: postgres:17.12
+    environment:
+      POSTGRES_USER: tickets
+      POSTGRES_PASSWORD: tickets
+      POSTGRES_DB: tickets
+    ports:
+      - '5432:5432'
+    volumes:
+      - tickets-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U tickets -d tickets']
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  tickets-db:

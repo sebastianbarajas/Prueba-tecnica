@@ -42,7 +42,7 @@ de folio, colección del cajero) refuerzan casos límite sin cambiar el flujo.
 
 ## Fase 0 — Arranque
 
-- [ ] **T1 — Arranque del proyecto**
+- [x] **T1 — Arranque del proyecto**
   - RF: — (habilita todos)
   - Prioridad: Obligatorio
   - Depende de: —
@@ -64,6 +64,12 @@ de folio, colección del cajero) refuerzan casos límite sin cambiar el flujo.
     verificados; `db:migrate`, `db:seed`, `db:reset`, `docker compose up
     --build` y `test:e2e` quedan marcados como previstos indicando la tarea que
     los verifica (T8, T11, T36, T39).
+  - Pruebas: verificación por comando (sin RF).
+  - Rojo: no aplica (arranque, sin pruebas).
+  - Verde: `npm install` correcto; `docker compose up -d db` healthy
+    (PostgreSQL 17.12); `npm run dev` responde 200 en `:3000` y
+    `:3001/api` (`{"status":"ok"}`); `npm test` sin pruebas, código 0;
+    `npm run lint` y `npm run format:check` correctos · 2026-12-09
 
 ## Fase 1 — Prototipo (mocks detrás de `lib/api`)
 
