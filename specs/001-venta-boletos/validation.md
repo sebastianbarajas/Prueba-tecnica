@@ -66,7 +66,33 @@
 > columna; la prueba no lo fija). La hora del detalle es la local del origen
 > (`T23:30:00-06:00` en `America/Merida`). Un id inexistente o mal formado
 > responde 404 `TRIP_NOT_FOUND`, mensaje «No se encontró el viaje.», sin
-> traza. La búsqueda sigue sin el máximo.
+> traza. La búsqueda sigue sin el máximo. T17 cubre la pasarela simulada
+> (RF-44, RF-45, RF-59): sin `PAYMENT_SIMULATION_MODE` o con `approve`,
+> `charge` resuelve `APPROVED`; con `decline`, `DECLINED`; con `fail`, la
+> promesa se rechaza. El tiempo límite y el registro de la compra rechazada
+> siguen en T25. T18 cubre las utilidades de compra, todavía sin ruta:
+> `generateFolio` con `crypto.randomInt` (RF-13: 8 mayúsculas de un alfabeto
+> de 31, sin `0`, `O`, `1`, `I` ni `L`), `maskEmail` (RF-62:
+> `sebastian@gmail.com` → `s***@gmail.com`), `normalizeFolio` (RF-60:
+> `  k7xm4qpa  ` → `K7XM4QPA`) y `calculatePurchaseTotalCents` (RF-15:
+> 2 × 65000 + 1 × 95000 = 225000). El reintento si el folio choca sigue en
+> T26, la consulta con minúsculas y espacios en T29, y el total cobrado en
+> una compra mixta en T22. T19 cubre la normalización de contacto, todavía
+> sin DTO ni ruta: `normalizeName` recorta, reduce a uno los espacios
+> internos, aplica NFC y pasa a mayúsculas (RF-65: ` ana   lópez ` →
+> `ANA LÓPEZ`; las formas NFC y NFD de lópez quedan `LÓPEZ`; solo espacios →
+> vacío) y `normalizeEmail` recorta y pasa a minúsculas
+> (`  Ana@Example.COM  ` → `ana@example.com`). El DTO que las aplica antes de
+> validar sigue en T21. T20 cubre la huella canónica, todavía sin ruta:
+> `hashPurchaseRequest` devuelve el SHA-256 hex de un JSON con el viaje, el
+> contacto normalizado, los ítems de cantidad distinta de 0 ordenados por id
+> de tipo (el orden de los pasajeros se conserva) y el SHA-256 del token
+> (RF-51, RF-46). Reordenar tipos, descartar un tipo en 0 o variar espacios,
+> mayúsculas o NFC no cambia la huella; otro pasajero, el orden de los
+> pasajeros, la cantidad, el token, el viaje o el contacto sí. La huella es
+> de 64 hex y no contiene el token `tok_live_Secret-Payment-Token`. La
+> compra que la persiste sigue en T22 y la comparación de reintentos en T27.
+> No se inició T21.
 
 | RF | Prioridad | Tarea | Prueba / verificación | Tipo | Resultado | Fecha |
 | -- | --------- | ----- | --------------------- | ---- | --------- | ----- |
@@ -82,9 +108,9 @@
 | RF-10 | Obligatorio | T8, T11, T16 | T8, comando: `Trip.maxTicketsPerPurchase` es `integer NOT NULL DEFAULT 10`. T11, integración: `RF-10: máximo por defecto 10` (los 47 viajes sembrados valen 10). Integración (T16): el detalle de un viaje sin máximo explícito responde `maxTicketsPerPurchase` 10 | Comando, Integración | Aprobada | 2026-12-09 |
 | RF-11 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-12 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-13 | Obligatorio | T8 | Comando: `Purchase.folio` es `character(8)` con índice único. Generación del alfabeto: T18. Reintento si choca: T26 | Comando | Aprobada | 2026-12-09 |
+| RF-13 | Obligatorio | T8, T18 | Comando (T8): `Purchase.folio` es `character(8)` con índice único. Unitaria (T18): `RF-13: longitud, alfabeto y sin ambiguos` (64 folios de 8 mayúsculas del alfabeto de 31, sin `0`, `O`, `1`, `I` ni `L`, y no todos iguales). Reintento si choca: T26 | Comando, Unitaria | Aprobada | 2026-12-09 |
 | RF-14 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-15 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-15 | Obligatorio | T18 | Unitaria: `RF-15: suma precio × cantidad por tipo` (2 × 65000 + 1 × 95000 = 225000 centavos). La compra mixta que cobra ese total sigue en T22 | Unitaria | Aprobada | 2026-12-09 |
 | RF-16 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-17 | Obligatorio | T8 | Comando: enum `Channel` `{WEB,POS}` en `Purchase`. Que la ruta fije el canal: T22 | Comando | Aprobada | 2026-12-09 |
 | RF-18 | Obligatorio | — | — | — | Sin cobertura | — |
@@ -113,14 +139,14 @@
 | RF-41 | Obligatorio | T5, T7 | Manual (T5): `/purchases/AHN6PKEY` con folio y boleto. Manual (T7): `/purchases/SDWDU8R5` con folio y tres boletos. E2E: T39 | Manual | Aprobada | 2026-12-09 |
 | RF-42 | Obligatorio | T2, T5, T7 | T2: `RF-42: muestra cupo insuficiente en español`; `RF-42: muestra viaje ya salido en español`; `RF-42: muestra datos inválidos en español`. T5 y T7 manual: la compra muestra «No hay cupo suficiente.», «El viaje ya salió.» y «Los datos son inválidos.» sin folio. Pruebas de pantalla: T35 | Unitaria, Manual | Aprobada | 2026-12-09 |
 | RF-43 | Obligatorio | T6, T7 | Manual (T6): `/purchases` abre K7XM4QPA. Manual (T7): el mismo formulario abre SDWDU8R5, K7XM4QPA, B7NP4QRS y ZZZZZZZZ. E2E: T39 | Manual | Aprobada | 2026-12-09 |
-| RF-44 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-45 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-46 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-44 | Obligatorio | T17 | Unitaria: `RF-44: rechaza en modo decline` (`PAYMENT_SIMULATION_MODE=decline` → `DECLINED`) | Unitaria | Aprobada | 2026-12-09 |
+| RF-45 | Obligatorio | T17 | Unitaria: `RF-45: aprueba por defecto` (sin la variable y con `approve` → `APPROVED`) | Unitaria | Aprobada | 2026-12-09 |
+| RF-46 | Obligatorio | T20 | Unitaria: `RF-46: la huella no contiene el token en claro` (el SHA-256 hex de 64 caracteres de la solicitud con token `tok_live_Secret-Payment-Token` no incluye ese token; el JSON canónico solo lleva el SHA-256 del token). Persistirla en la compra sigue en T22 | Unitaria | Aprobada | 2026-12-09 |
 | RF-47 | Obligatorio | T13 | Integración: `RF-47: solo orígenes con viajes futuros, incluidos agotados` (`GET /origins` devuelve Mérida `America/Merida`, cuyo único viaje futuro está agotado, y Cancún `America/Cancun`, con cupo; no devuelve Campeche, que solo tiene viajes ya salidos, ni Progreso, que no tiene viajes) | Integración | Aprobada | 2026-12-09 |
 | RF-48 | Obligatorio | T13 | Integración: `RF-48: destinos del origen` (Mérida → Campeche por el viaje futuro agotado, sin Cancún porque ese viaje ya salió; Cancún → Mérida; Campeche → lista vacía). `origen inexistente → lista vacía` (Marte → 200 `[]`). `falta origin → 400` (sin parámetro y `origin` vacío → 400 `VALIDATION_ERROR`, `details: [{ field: "origin", message: "no debe estar vacío" }]`). La búsqueda vacía de RF-49 quedó cubierta en T14 | Integración | Aprobada | 2026-12-09 |
 | RF-49 | Obligatorio | T3, T14 | Manual (T3): Mérida → Cancún el 2026-12-09 muestra «No hay viajes para ese origen, destino y fecha.» Integración (T14): `RF-49: sin coincidencias o lugar inexistente → lista vacía` (día sin viajes, origen «Marte», destino «Marte» y fecha de hace tres días → 200 `[]`) | Manual, Integración | Aprobada | 2026-12-09 |
 | RF-50 | Obligatorio | T3, T7 | Manual (T3 y T7): el origen se elige de una lista; Mérida solo ofrece Campeche y Cancún | Manual | Aprobada | 2026-12-09 |
-| RF-51 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-51 | Obligatorio | T20 | Unitaria: `RF-51: el orden de los tipos y los tipos en cero no cambian la huella` (reordenar tipos, un tipo en 0 con pasajero, y espacios, mayúsculas o NFC dan el mismo SHA-256), `RF-51: otro pasajero, cantidad o token sí la cambian` (otro nombre, el orden de los pasajeros, la cantidad, el token, el viaje, el nombre de contacto y el correo cambian la huella). El reintento con la misma clave sigue en T27 | Unitaria | Aprobada | 2026-12-09 |
 | RF-52 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-53 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-54 | Obligatorio | — | — | — | Sin cobertura | — |
@@ -128,13 +154,13 @@
 | RF-56 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-57 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-58 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-59 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-60 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-59 | Obligatorio | T17 | Unitaria: `RF-59: lanza error en modo fail` (`PAYMENT_SIMULATION_MODE=fail` rechaza la promesa de `charge`) | Unitaria | Aprobada | 2026-12-09 |
+| RF-60 | Obligatorio | T18 | Unitaria: `RF-60: recorta y pasa a mayúsculas` (`  k7xm4qpa  ` → `K7XM4QPA`). La consulta con minúsculas y espacios sigue en T29 | Unitaria | Aprobada | 2026-12-09 |
 | RF-61 | Obligatorio | T4, T7 | Manual (T4 y T7): el desglose y el total se actualizan antes de enviar (2 generales y 1 preferente = $2,250.00; 1 general = $650.00) | Manual | Aprobada | 2026-12-09 |
-| RF-62 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-62 | Obligatorio | T18 | Unitaria: `RF-62: s***@gmail.com` (`sebastian@gmail.com` → `s***@gmail.com`; primer carácter local, `***` y dominio completo) | Unitaria | Aprobada | 2026-12-09 |
 | RF-63 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-64 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-65 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-65 | Obligatorio | T19 | Unitaria: `RF-65: " ana   lópez " → "ANA LÓPEZ"` (recorte, espacios internos a uno y mayúsculas con acento), `RF-65: formas Unicode equivalentes quedan iguales` (NFC y NFD de lópez → `LÓPEZ`), `RF-65: solo espacios → vacío` (nombre y correo), `RF-65: correo en minúsculas` (`  Ana@Example.COM  ` → `ana@example.com`). El DTO que normaliza antes de validar sigue en T21 | Unitaria | Aprobada | 2026-12-09 |
 | RF-66 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-67 | Obligatorio | T8 | Comando: índice único (`channel`, `idempotencyKey`). La misma clave en web y punto de venta como dos compras: T27 | Comando | Aprobada | 2026-12-09 |
 | RF-68 | Obligatorio | T3, T7 | Manual (T3 y T7): `min` del día actual (2026-12-09); la fecha 2026-12-08 deja el campo inválido, el botón deshabilitado y «No puedes elegir una fecha anterior a hoy.» | Manual | Aprobada | 2026-12-09 |

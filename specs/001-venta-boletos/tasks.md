@@ -598,7 +598,7 @@ asíncronas reflejan los contratos del plan (§4).
 
 ## Fase 4 — Backend: pago y utilidades de compra
 
-- [ ] **T17 — Pasarela de pago simulada**
+- [x] **T17 — Pasarela de pago simulada**
   - RF: RF-44, RF-45, RF-59
   - Prioridad: Obligatorio
   - Depende de: T12
@@ -607,8 +607,27 @@ asíncronas reflejan los contratos del plan (§4).
   - Verificación: Unitaria — `RF-45: aprueba por defecto`, `RF-44: rechaza en
     modo decline`, `RF-59: lanza error en modo fail`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-45: aprueba por defecto`, `RF-44: rechaza en modo decline`,
+    `RF-59: lanza error en modo fail`
+  - Rojo: `npm test -w backend -- --selectProjects unit --testPathPatterns
+    simulated-payment-gateway` salió con código 1. 1 suite fallida, 0 pruebas
+    ejecutadas. Jest no cargó el archivo: no existía
+    `src/backend/src/payments/simulated-payment-gateway`. La interfaz
+    `PaymentGateway` ya estaba desde T12.
+  - Verde: el mismo comando salió con código 0 (3/3). `npm test` salió con
+    código 0: backend 10 suites y 38/38 (las 35 anteriores y 3 unitarias de
+    la pasarela; Jest reportó 2 proyectos, `unit` e `integration`;
+    `concurrency` sigue sin archivos); frontend 1 suite y 5/5. `npm run lint`
+    y `npm run format:check` salieron con código 0. La base de desarrollo ya
+    estaba en marcha (`venta-boletos-db-1`, healthy); no se ejecutaron seed
+    ni reset. Sin `PAYMENT_SIMULATION_MODE`, o con `approve`, `charge`
+    resuelve `APPROVED`. Con `decline`, resuelve `DECLINED`. Con `fail`, la
+    promesa se rechaza. El simulador ignora el cuerpo del cobro.
+    `AppModule.register` inyecta `SimulatedPaymentGateway` salvo que la
+    fábrica de pruebas pase otro proveedor. Ninguna ruta cobra todavía. No
+    se inició T18 · 2026-12-09
 
-- [ ] **T18 — Folio, máscara de correo, normalización de folio y total**
+- [x] **T18 — Folio, máscara de correo, normalización de folio y total**
   - RF: RF-13, RF-62, RF-60, RF-15
   - Prioridad: Obligatorio
   - Depende de: T1
@@ -619,8 +638,31 @@ asíncronas reflejan los contratos del plan (§4).
     `RF-62: s***@gmail.com`, `RF-60: recorta y pasa a mayúsculas`, `RF-15:
     suma precio × cantidad por tipo`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-13: longitud, alfabeto y sin ambiguos`, `RF-62:
+    s***@gmail.com`, `RF-60: recorta y pasa a mayúsculas`, `RF-15: suma
+    precio × cantidad por tipo`
+  - Rojo: `npm test -w backend -- --selectProjects unit --testPathPatterns
+    purchase-utilities` salió con código 1. 1 suite fallida, 0 pruebas
+    ejecutadas. Jest no cargó el archivo: no existía
+    `src/backend/src/purchases/folio` (el import se detuvo ahí; tampoco
+    existían la máscara ni el total).
+  - Verde: el mismo comando salió con código 0 (4/4). `npm test` salió con
+    código 0: backend 11 suites y 42/42 (las 38 anteriores y 4 unitarias de
+    estas utilidades; Jest reportó 2 proyectos, `unit` e `integration`;
+    `concurrency` sigue sin archivos); frontend 1 suite y 5/5. `npm run lint`
+    y `npm run format:check` salieron con código 0. La base de desarrollo ya
+    estaba en marcha; Jest aplicó las migraciones sobre `tickets_test` y
+    respondió que no había pendientes. No se ejecutaron seed ni reset.
+    `generateFolio` usa `crypto.randomInt` sobre un alfabeto de 31 caracteres
+    (sin `0`, `O`, `1`, `I` ni `L`) y devuelve 8 mayúsculas. `maskEmail`
+    deja el primer carácter local, `***` y el dominio (`sebastian@gmail.com`
+    → `s***@gmail.com`). `normalizeFolio` recorta y pasa a mayúsculas
+    (`  k7xm4qpa  ` → `K7XM4QPA`). `calculatePurchaseTotalCents` suma
+    precio × cantidad (2 × 65000 + 1 × 95000 = 225000). Ninguna ruta las
+    usa todavía. El reintento por colisión sigue en T26, la consulta en T29
+    y el cobro del total en T22. No se inició T19 · 2026-12-09
 
-- [ ] **T19 — Normalización de nombres y correo**
+- [x] **T19 — Normalización de nombres y correo**
   - RF: RF-65
   - Prioridad: Obligatorio
   - Depende de: T1
@@ -631,8 +673,29 @@ asíncronas reflejan los contratos del plan (§4).
     formas Unicode equivalentes quedan iguales`, `RF-65: solo espacios →
     vacío`, `RF-65: correo en minúsculas`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-65: " ana   lópez " → "ANA LÓPEZ"`, `RF-65: formas Unicode
+    equivalentes quedan iguales`, `RF-65: solo espacios → vacío`, `RF-65:
+    correo en minúsculas`
+  - Rojo: `npm test -w backend -- --selectProjects unit --testPathPatterns
+    normalize-contact` salió con código 1. 1 suite fallida, 0 pruebas
+    ejecutadas. Jest no cargó el archivo: no existía
+    `src/backend/src/purchases/normalize-email` (el import se detuvo ahí;
+    tampoco existía `normalize-name`).
+  - Verde: el mismo comando salió con código 0 (4/4). `npm test` salió con
+    código 0: backend 12 suites y 46/46 (las 42 anteriores y 4 unitarias de
+    estas utilidades; Jest reportó 2 proyectos, `unit` e `integration`;
+    `concurrency` sigue sin archivos); frontend 1 suite y 5/5. `npm run lint`
+    y `npm run format:check` salieron con código 0. Jest aplicó las
+    migraciones sobre `tickets_test` y respondió que no había pendientes. No
+    se ejecutaron seed ni reset. `normalizeName` recorta, reduce a uno los
+    espacios internos repetidos, aplica NFC y pasa a mayúsculas
+    (` ana   lópez ` → `ANA LÓPEZ`; las formas NFC y NFD de lópez quedan
+    `LÓPEZ`; solo espacios → vacío). `normalizeEmail` recorta y pasa a
+    minúsculas (`  Ana@Example.COM  ` → `ana@example.com`; solo espacios →
+    vacío). Ningún DTO ni ruta las usa todavía. La integración en el DTO
+    sigue en T21. No se inició T20 · 2026-12-09
 
-- [ ] **T20 — Huella canónica de la solicitud**
+- [x] **T20 — Huella canónica de la solicitud**
   - RF: RF-51, RF-46
   - Prioridad: Obligatorio
   - Depende de: T19
@@ -643,6 +706,28 @@ asíncronas reflejan los contratos del plan (§4).
     no cambian la huella`, `RF-51: otro pasajero, cantidad o token sí la
     cambian`, `RF-46: la huella no contiene el token en claro`.
   - Hecho cuando: las pruebas pasan.
+  - Pruebas: `RF-51: el orden de los tipos y los tipos en cero no cambian la
+    huella`, `RF-51: otro pasajero, cantidad o token sí la cambian`, `RF-46:
+    la huella no contiene el token en claro`
+  - Rojo: `npm test -w backend -- --selectProjects unit --testPathPatterns
+    request-hash` salió con código 1. 1 suite fallida, 0 pruebas ejecutadas.
+    Jest no cargó el archivo: no existía
+    `src/backend/src/purchases/request-hash`.
+  - Verde: el mismo comando salió con código 0 (3/3). `npm test` salió con
+    código 0: backend 13 suites y 49/49 (las 46 anteriores y 3 unitarias de
+    la huella; Jest reportó 2 proyectos, `unit` e `integration`;
+    `concurrency` sigue sin archivos); frontend 1 suite y 5/5. `npm run lint`
+    y `npm run format:check` salieron con código 0. Jest aplicó las
+    migraciones sobre `tickets_test` y respondió que no había pendientes. No
+    se ejecutaron seed ni reset. `hashPurchaseRequest` devuelve el SHA-256
+    hex de un JSON con viaje, contacto ya normalizado, ítems de cantidad
+    distinta de 0 ordenados por id de tipo (pasajeros en el orden recibido,
+    también normalizados) y el SHA-256 del token. Reordenar tipos, un tipo
+    en 0 o variar espacios, mayúsculas o NFC no cambia la huella. Otro
+    pasajero, el orden de los pasajeros, la cantidad, el token, el viaje o
+    el contacto sí la cambian. La huella tiene 64 hex y no contiene
+    `tok_live_Secret-Payment-Token`. Ninguna ruta la usa todavía. La
+    comparación de reintentos sigue en T27. No se inició T21 · 2026-12-09
 
 ## Fase 5 — Backend: compra
 

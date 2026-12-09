@@ -44,7 +44,7 @@ PostgreSQL local de Docker Compose. No son credenciales de producción.
 | `DATABASE_URL_TEST` | Base `tickets_test` de las pruebas de integración y concurrencia. `npm test` la exige y solo acepta ese nombre de base | Sí, para `npm test` |
 | `PORT` | Puerto del backend. Por defecto `3001` | No |
 | `BACKEND_URL` | Origen del backend para el reenvío del frontend | La usan T32 y T36; todavía no se usa |
-| `PAYMENT_SIMULATION_MODE` | `approve`, `decline` o `fail` | La usa el pago simulado; todavía no se usa |
+| `PAYMENT_SIMULATION_MODE` | `approve`, `decline` o `fail` | Desde T17 la lee `SimulatedPaymentGateway` al cobrar; sin valor, aprueba. Ninguna ruta llama al cobro todavía |
 | `PAYMENT_TIMEOUT_MS` | Tiempo límite del cobro, en milisegundos | La usa el pago simulado; todavía no se usa |
 
 `npm run dev` lee `.env` con `node --env-file`. Sin ese archivo el comando no
@@ -220,8 +220,8 @@ El detalle aprobado está en
 [`docs/engineering-decisions.md`](docs/engineering-decisions.md). Lo que sigue
 está decidido. La estructura del modelo ya está en la migración inicial. T12
 dejó el cuerpo de error uniforme y la validación global en el backend
-(DEC-013, DEC-019). El resto de la arquitectura de compra sigue sin
-implementar.
+(DEC-013, DEC-019). T17 implementó la pasarela simulada (DEC-018): `approve`
+por defecto, `decline` y `fail`. El servicio de compra sigue sin implementar.
 
 - **Modelo de datos.** Lugares, viajes, tipos de boleto, compras, partidas y
   boletos, con el cupo en un contador por tipo (DEC-017). T8 creó esas tablas,

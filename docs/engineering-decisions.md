@@ -13,9 +13,11 @@ Detalle en `specs/001-venta-boletos/plan.md`. En código están el arranque
 (T1) y, desde T8, el módulo `prisma`: `PrismaService` conecta con PostgreSQL
 al arrancar. Desde T10, los `CHECK` del plan (§3) están en la migración
 `20261209185327_check_constraints`. Desde T11, `src/database/seed.ts` carga
-el catálogo del plan (§3.1) solo si la base de negocio está vacía. El
-servicio de compra, el catálogo de la API y el pago simulado siguen
-planeados.
+el catálogo del plan (§3.1) solo si la base de negocio está vacía. Desde
+T13 el backend expone el catálogo (`GET /origins`, `GET /destinations`,
+`GET /trips` y, desde T16, `GET /trips/:tripId`). Desde T17,
+`SimulatedPaymentGateway` lee `PAYMENT_SIMULATION_MODE`. El servicio de
+compra sigue planeado.
 
 Un backend NestJS expone una API REST sobre PostgreSQL (Prisma) y un frontend
 Next.js la consume mediante un reenvío de `/api`. Los canales web y punto de
@@ -677,8 +679,18 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   por sí sola.
 - **Riesgos:** si el backend se despliega con un modo distinto de `approve`
   por error, todas las compras se rechazan; se documenta en `.env.example`.
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T17 (2026-12-09). La interfaz
+  `PaymentGateway.charge` (monto, moneda, referencia, clave de idempotencia
+  y token; `APPROVED` o `DECLINED`) ya estaba desde T12. `SimulatedPaymentGateway`
+  lee `PAYMENT_SIMULATION_MODE` en cada cobro (`decline` rechaza, `fail`
+  lanza un error inmediato y cualquier otro valor, incluido el ausente o
+  `approve`, aprueba) e ignora
+  el cuerpo del cobro, incluido el token. `AppModule.register` inyecta esa
+  clase; las pruebas pueden sustituir el token `PAYMENT_GATEWAY`. El servicio
+  de compra, la huella del token y el tiempo límite siguen pendientes.
+- **Evidencia de validación:** T17, unitaria, código 0: `RF-45: aprueba por
+  defecto`, `RF-44: rechaza en modo decline`, `RF-59: lanza error en modo
+  fail`. `npm test` salió con código 0 (backend 38/38, frontend 5/5).
 
 ### DEC-019: Contratos de la API
 
@@ -785,8 +797,11 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
 - **Riesgos:** con varias instancias, el margen de 30 s es la única protección
   contra borrar una compra en cobro de otra instancia; se asume una sola
   instancia.
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T17 (2026-12-09). El modo `fail` del
+  simulador lanza un error técnico inmediato. El tiempo límite, el barrido
+  al arrancar y el folio siguen pendientes.
+- **Evidencia de validación:** T17, unitaria: `RF-59: lanza error en modo
+  fail`. El tiempo límite y el barrido no están probados.
 
 ### DEC-021: Estrategia de pruebas
 
@@ -828,8 +843,9 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   integración y concurrencia apuntan a `DATABASE_URL_TEST` (`tickets_test`),
   aplican las migraciones, vacían las tablas de negocio antes de cada archivo
   y arrancan la aplicación con Supertest. La fábrica acepta un proveedor de
-  pago en el token `PAYMENT_GATEWAY`. El simulador y las pruebas de cada RF
-  siguen en sus tareas. La E2E sigue en T39.
+  pago en el token `PAYMENT_GATEWAY`. T17 añadió las unitarias del simulador
+  (`RF-44`, `RF-45`, `RF-59`). El resto de las pruebas de cada RF sigue en su
+  tarea. La E2E sigue en T39.
 - **Evidencia de validación:** T9 ejecutó `npm test` con código 0. La prueba
   de humo comprobó `GET /api` y que la conexión de la aplicación es
   `tickets_test` (backend 2/2, frontend 5/5). El resto de esta decisión no
@@ -1073,3 +1089,7 @@ Planeado (no implementado). Registro de una compra (diagrama en el plan, §5):
 - 2026-12-09: T15, forma del resultado de búsqueda. DEC-009 queda con
   `departureAt` en ISO 8601 y el desfase del origen vía `Intl` en `GET /trips`.
   DEC-019 queda con `TripSummary`. El detalle sigue en T16.
+- 2026-12-09: T17, pasarela simulada. DEC-018 queda con
+  `SimulatedPaymentGateway` y `PAYMENT_SIMULATION_MODE`. DEC-020: el modo
+  `fail` lanza un error inmediato. El servicio de compra, el tiempo límite
+  y el barrido siguen pendientes.

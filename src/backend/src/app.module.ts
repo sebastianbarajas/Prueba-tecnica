@@ -5,6 +5,7 @@ import {
   PAYMENT_GATEWAY,
   type PaymentGateway,
 } from './payments/payment-gateway';
+import { SimulatedPaymentGateway } from './payments/simulated-payment-gateway';
 import { PrismaModule } from './prisma/prisma.module';
 
 export interface AppModuleOptions {
@@ -21,9 +22,11 @@ export class AppModule {
     return {
       module: AppModule,
       ...(options.controllers ? { controllers: options.controllers } : {}),
-      providers: options.paymentGateway
-        ? [{ provide: PAYMENT_GATEWAY, useValue: options.paymentGateway }]
-        : [],
+      providers: [
+        options.paymentGateway
+          ? { provide: PAYMENT_GATEWAY, useValue: options.paymentGateway }
+          : { provide: PAYMENT_GATEWAY, useClass: SimulatedPaymentGateway },
+      ],
     };
   }
 }
