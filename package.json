@@ -16,8 +16,8 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "db:migrate": "prisma migrate dev --schema src/database/schema.prisma",
-    "db:seed": "node --experimental-strip-types src/database/seed.ts",
-    "db:reset": "prisma migrate reset --schema src/database/schema.prisma --force && node --experimental-strip-types src/database/seed.ts"
+    "db:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types src/database/seed.ts",
+    "db:reset": "prisma migrate reset --schema src/database/schema.prisma --force && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types src/database/seed.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

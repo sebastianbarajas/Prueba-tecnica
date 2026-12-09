@@ -9,35 +9,53 @@ Principios vigentes en `docs/constitution.md`.
 
 ## 2. Resumen de arquitectura
 
-Planeada (no implementada); detalle en `specs/001-venta-boletos/plan.md`.
-Un backend NestJS con una API REST sobre PostgreSQL (Prisma) y un frontend
-Next.js que la consume mediante un reenvío de `/api`. Los canales web y punto
-de venta entran por controladores distintos que delegan en un único servicio
-de compra (DEC-003). El cupo se protege con una actualización condicional
-sobre un contador por tipo de boleto respaldada por `CHECK`, y el cobro ocurre
-fuera de transacción con la compra en estado interno *PENDING* (DEC-016). El
-pago se simula detrás de una interfaz reemplazable (DEC-018).
+Detalle en `specs/001-venta-boletos/plan.md`. En código están el arranque
+(T1) y, desde T8, el módulo `prisma`: `PrismaService` conecta con PostgreSQL
+al arrancar. Desde T10, los `CHECK` del plan (§3) están en la migración
+`20261209185327_check_constraints`. Desde T11, `src/database/seed.ts` carga
+el catálogo del plan (§3.1) solo si la base de negocio está vacía. El
+servicio de compra, el catálogo de la API y el pago simulado siguen
+planeados.
+
+Un backend NestJS expone una API REST sobre PostgreSQL (Prisma) y un frontend
+Next.js la consume mediante un reenvío de `/api`. Los canales web y punto de
+venta entran por controladores distintos que delegan en un único servicio de
+compra (DEC-003). El cupo se protege con una actualización condicional sobre
+un contador por tipo de boleto respaldada por `CHECK`, y el cobro ocurre fuera
+de transacción con la compra en estado interno *PENDING* (DEC-016). El pago se
+simula detrás de una interfaz reemplazable (DEC-018).
 
 ## 3. Modelo de datos
 
-Aprobado en el Plan (DEC-017); pendiente de implementar.
+Aprobado en el Plan (DEC-017). La estructura está en
+`src/database/schema.prisma` y en la migración `20261209182838_init` (T8).
+Los `CHECK` están en `20261209185327_check_constraints` (T10). El catálogo
+inicial está en `src/database/seed.ts` (T11): fechas relativas a la carga,
+tres lugares, viajes de los próximos siete días y el viaje agotado con sus
+compras confirmadas. `npm run db:reset` borra `tickets`, migra y lo vuelve a
+cargar.
 
-- **Location:** `id`, `name` (único), `timezone` (IANA).
-- **Trip:** `id`, `originId`, `destinationId` (ambos a `Location`, distintos
-  por `CHECK`), `departureAt` (`timestamptz`), `maxTicketsPerPurchase`
-  (por defecto 10, `CHECK > 0`). Índice por origen, destino y salida.
-- **TicketType:** `id`, `tripId`, `name` (único por viaje), `priceCents`
-  (`CHECK > 0`), `capacity` (`CHECK > 0`), `available`
-  (`CHECK 0 <= available <= capacity`, DEC-016).
-- **Purchase:** `id`, `folio` (único), `tripId`, `channel` (`WEB` | `POS`),
-  `status` (`PENDING` | `CONFIRMED` | `REJECTED`), `idempotencyKey` (único con
-  `channel`), `requestHash`, `contactName`, `contactEmail`, `totalCents`,
-  `createdAt`. Índice por estado y fecha de creación para el barrido.
+- **Location:** `id` UUID, `name` (único), `timezone` (IANA).
+- **Trip:** `id` UUID, `originId`, `destinationId` (ambos a `Location`;
+  `CHECK originId <> destinationId`), `departureAt` (`timestamptz`),
+  `maxTicketsPerPurchase` (entero, por defecto 10; `CHECK > 0`). Índice por
+  origen, destino y salida.
+- **TicketType:** `id` UUID, `tripId`, `name` (único por viaje), `priceCents`
+  (`CHECK > 0`), `capacity` (`CHECK > 0`), `available` (`CHECK >= 0` y
+  `CHECK <= capacity`).
+- **Purchase:** `id` UUID, `folio` `char(8)` único, `tripId`, `channel`
+  (`WEB` | `POS`), `status` (`PENDING` | `CONFIRMED` | `REJECTED`),
+  `idempotencyKey` (único junto con `channel`), `requestHash`, `contactName`,
+  `contactEmail`, `totalCents`, `createdAt` y `updatedAt` (`timestamptz`).
+  Índice por estado y fecha de creación para el barrido.
 - **PurchaseItem:** clave primaria (`purchaseId`, `ticketTypeId`), `quantity`
-  (`CHECK > 0`), `unitPriceCents`. Una fila de detalle por tipo de boleto en
-  cada compra, con su cantidad.
-- **Ticket:** `id`, `purchaseId`, `ticketTypeId`, `passengerName`. Solo
-  existen en compras *confirmadas*.
+  (`CHECK > 0`), `unitPriceCents`.
+- **Ticket:** `id` UUID, `purchaseId`, `ticketTypeId`, `passengerName`. Índice
+  por `purchaseId`. Solo deben existir en compras confirmadas; la base todavía
+  no impone esa regla.
+
+Los `id` UUID no tienen default en la base: los asigna Prisma Client
+(`@default(uuid())`).
 
 ## 4. Decisiones de ingeniería
 
@@ -522,8 +540,13 @@ Aprobado en el Plan (DEC-017); pendiente de implementar.
   cobro sin boletos; es imposible con el proveedor simulado y su tiempo
   límite, y en producción se resolvería con la conciliación postergada
   (DEC-015).
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T10 (2026-12-09). La migración
+  `20261209185327_check_constraints` añade `CHECK (available >= 0)` y
+  `CHECK (available <= capacity)`. La actualización condicional, la compra
+  interna *PENDING* y el barrido siguen pendientes.
+- **Evidencia de validación:** T10. `RF-27: la base rechaza available
+  negativo` y `RF-27: la base rechaza available mayor que capacity` pasan
+  contra `tickets_test`. El resto de esta decisión no está validado.
 
 ### DEC-017: Modelo de datos
 
@@ -563,8 +586,32 @@ Aprobado en el Plan (DEC-017); pendiente de implementar.
   migración SQL manual.
 - **Riesgos:** conversiones de zona horaria; requieren pruebas cerca de la
   medianoche (DEC-009).
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T8 y T10 (2026-12-09).
+  `src/database/schema.prisma` y la migración `20261209182838_init` crean las
+  seis tablas, los enums `Channel` y `PurchaseStatus`, los índices y las
+  unicidades del plan (§3), y `maxTicketsPerPurchase` con default 10.
+  `PrismaService` (`src/backend/src/prisma`) conecta al arrancar y se
+  desconecta al cerrar. Las columnas `id` son UUID sin default en PostgreSQL;
+  Prisma Client asigna el valor. T10 añadió los `CHECK` del plan en
+  `20261209185327_check_constraints`, editada a mano porque Prisma no los
+  declara. T11 añadió `src/database/seed.ts`. Carga el catálogo del plan
+  (§3.1) solo si `Location`, `Trip`, `TicketType`, `Purchase`, `PurchaseItem`
+  y `Ticket` están vacías. El viaje agotado incluye cinco compras
+  `CONFIRMED` por el canal `WEB` cuyos boletos igualan la capacidad; la clave
+  y la huella de esas filas son marcas de demostración (`seed-<folio>`), no
+  la huella de RF-51. `npm run db:reset` borra la base de desarrollo, aplica
+  las migraciones y vuelve a ejecutar ese archivo.
+- **Evidencia de validación:** T8, por comando. `npm run db:migrate` aplicó
+  `20261209182838_init` (código 0) y una segunda ejecución respondió
+  `Already in sync` (código 0). El backend arrancó con `PrismaModule` y
+  `GET /api` respondió 200 `{"status":"ok"}`; PostgreSQL tenía una sesión
+  sobre `tickets` desde las 18:29:20 UTC. T10, por integración: las siete
+  pruebas de `check-constraints.spec.ts` rechazan las filas inválidas contra
+  `tickets_test` (código 0) y el catálogo de `tickets` y `tickets_test` muestra
+  los siete `CHECK`. T11, por integración contra `tickets_test` y por
+  comando contra `tickets`: las seis pruebas de `seed.spec.ts` pasan (código
+  0) y `npm run db:seed` / `npm run db:reset` salen con código 0. No hay
+  prueba del resto de las reglas de negocio de estos requisitos.
 
 ### DEC-018: Pasarela de pago reemplazable con modo simulado por configuración
 
@@ -741,8 +788,16 @@ Aprobado en el Plan (DEC-017); pendiente de implementar.
   PostgreSQL levantado (Docker).
 - **Riesgos:** las pruebas contra base real son más lentas y deben limpiar
   datos para no depender del orden.
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T9 (2026-12-09). Los proyectos Jest de
+  integración y concurrencia apuntan a `DATABASE_URL_TEST` (`tickets_test`),
+  aplican las migraciones, vacían las tablas de negocio antes de cada archivo
+  y arrancan la aplicación con Supertest. La fábrica acepta un proveedor de
+  pago en el token `PAYMENT_GATEWAY`. El simulador y las pruebas de cada RF
+  siguen en sus tareas. La E2E sigue en T39.
+- **Evidencia de validación:** T9 ejecutó `npm test` con código 0. La prueba
+  de humo comprobó `GET /api` y que la conexión de la aplicación es
+  `tickets_test` (backend 2/2, frontend 5/5). El resto de esta decisión no
+  está validado.
 
 ### DEC-022: Estructura, herramientas y ejecución local
 
@@ -806,19 +861,34 @@ Aprobado en el Plan (DEC-017); pendiente de implementar.
   versiones: Node.js 24 (`engines` `>=24 <25`), TypeScript 5.9.3, NestJS
   11.2.12 (CLI 11.0.24), Next.js 16.5.1, React 19.3.1, Tailwind CSS 4.3.5,
   Prisma 6.19.3, PostgreSQL 17.12, ESLint 10.16.0 con typescript-eslint
-  8.75.0, Prettier 3.10.2, Jest 30.5.2, ts-jest 29.4.15 y Playwright 1.65.2.
+  8.75.0, Prettier 3.10.2, Jest 30.5.2, ts-jest 29.4.15, Supertest 7.3.2,
+  `@types/supertest` 7.2.1 (Supertest 7.3.2 no publica tipos) y Playwright
+  1.65.2.
   TypeScript se queda en la línea 5 porque DEC-022 la fija y typescript-eslint
   8 exige `<6.1`. NestJS se queda en 11, no en 12. Prisma se queda en 6.19.3:
   Prisma 7 exige un adaptador de driver y mueve la URL a `prisma.config.ts`,
   y el plan usa el cliente clásico con `url = env("DATABASE_URL")`. Prisma 8
   sigue en release candidate. El esqueleto (workspaces, `strict`, Nest en
-  `:3001` con prefijo `/api`, Next en `:3000`, esquema Prisma sin modelos,
-  Compose solo con `db`, Jest y Playwright sin pruebas) está en el
-  repositorio. Siguen pendientes el reenvío `/api`, los Dockerfiles, el seed,
-  la base `tickets_test` y publicar el backend solo en `127.0.0.1`.
+  `:3001` con prefijo `/api`, Next en `:3000`, Compose solo con `db` y
+  Playwright sin prueba E2E) está en el repositorio. T8 añadió los modelos y
+  dejó verificada `npm run db:migrate` (migración `20261209182838_init`).
+  T9 montó `src/database/init/create-test-db.sql` en el servicio `db` y dejó
+  `tickets_test` creada y migrada. En un volumen que ya existe, Docker no
+  repite el script de inicio; el arranque de Jest ejecuta el mismo archivo si
+  la base falta. T10 aplicó `20261209185327_check_constraints` con el mismo
+  `npm run db:migrate` en desarrollo y con `prisma migrate deploy` en el
+  arranque de Jest. T11 dejó `npm run db:seed` y `npm run db:reset`
+  verificados contra `tickets`. Siguen pendientes el reenvío `/api`, los
+  Dockerfiles y publicar el backend solo en `127.0.0.1`.
 - **Evidencia de validación:** T1 verificó `npm install`, `docker compose up
   -d db`, `npm run dev`, `npm test` (sin pruebas, código 0), `npm run lint` y
-  `npm run format:check`. El resto de esta decisión no está validado.
+  `npm run format:check`. T8 verificó `npm run db:migrate` y que el backend
+  arranca conectado a PostgreSQL. T9 verificó que, con la base en marcha,
+  `npm test` crea o reutiliza `tickets_test` y pasa la prueba de humo. T10
+  verificó que `npm run db:migrate` aplica también
+  `20261209185327_check_constraints` y que el arranque de Jest la aplica en
+  `tickets_test`. T11 verificó `npm run db:seed` y `npm run db:reset` contra
+  `tickets` (código 0). El resto de esta decisión no está validado.
 
 ### DEC-023: Rojo por rotura deliberada del código cuando el comportamiento ya existe
 
@@ -946,3 +1016,12 @@ Planeado (no implementado). Registro de una compra (diagrama en el plan, §5):
 - 2026-12-09: T1, arranque. DEC-022 parcialmente implementada; versiones
   exactas registradas en su implementación. Prisma 6.19.3, no 7: el plan
   mantiene el cliente clásico y la URL en el esquema.
+- 2026-12-09: T8, esquema Prisma y migración inicial. DEC-017 queda con la
+  estructura en la base, sin los `CHECK`. DEC-022: `npm run db:migrate`
+  verificado.
+- 2026-12-09: T10, restricciones `CHECK` en
+  `20261209185327_check_constraints`. DEC-016 y DEC-017 quedan con esos
+  `CHECK` en la base. El apartado condicional sigue pendiente.
+- 2026-12-09: T11, seed con fechas relativas y `db:reset`. DEC-017 y DEC-022
+  quedan con el catálogo del plan (§3.1) en `src/database/seed.ts`. La huella
+  de compra y el apartado condicional siguen pendientes.

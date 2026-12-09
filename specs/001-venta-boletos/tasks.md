@@ -289,7 +289,7 @@ asíncronas reflejan los contratos del plan (§4).
 
 ## Fase 2 — Base de datos
 
-- [ ] **T8 — Esquema Prisma y migración inicial**
+- [x] **T8 — Esquema Prisma y migración inicial**
   - RF: RF-8, RF-10, RF-13, RF-17, RF-67 (estructura)
   - Prioridad: Obligatorio
   - Depende de: T1
@@ -302,8 +302,34 @@ asíncronas reflejan los contratos del plan (§4).
   - Hecho cuando: `npm run db:migrate` crea las tablas en la base de
     desarrollo, el backend arranca conectado y `AGENTS.md` marca
     `db:migrate` como verificado.
+  - Pruebas: verificación por comando (sin prueba automática). Los `CHECK`
+    quedan en T10, el seed en T11, el máximo en el detalle en T16, el
+    generador de folio en T18, el reintento por colisión en T26, el canal
+    fijado por la ruta en T22 y la misma clave en los dos canales en T27.
+  - Rojo: no aplica (esquema y arranque, verificación Comando).
+  - Verde: antes de migrar, `public` no tenía tablas. El archivo
+    `20261209182838_init` se generó con
+    `npx prisma migrate dev --name init --create-only --schema src/database/schema.prisma`
+    (código 0; Prisma pide un nombre solo al crear la migración, y el script
+    no lo incluye). En ese momento `public` tenía 1 tabla, sin consultar su
+    nombre. `npm run db:migrate` (código 0) aplicó `20261209182838_init` y
+    dejó `Location`, `Trip`, `TicketType`, `Purchase`, `PurchaseItem`,
+    `Ticket` y `_prisma_migrations`. En vivo: `maxTicketsPerPurchase`
+    default 10; `folio` `character(8)`; enums `{WEB,POS}` y
+    `{PENDING,CONFIRMED,REJECTED}`; índices únicos de `Location.name`,
+    (`tripId`, `name`), `folio` y (`channel`, `idempotencyKey`); índices de
+    (`originId`, `destinationId`, `departureAt`), (`status`, `createdAt`) y
+    `purchaseId`; claves foráneas `ON DELETE RESTRICT`. No hay restricciones
+    `CHECK`. Una segunda `npm run db:migrate` respondió `Already in sync` y
+    salió con código 0. El backend en marcha recompiló, cargó `PrismaModule`
+    y logueó `Nest application successfully started` (12:29:20). `GET /api`
+    respondió 200 `{"status":"ok"}`. PostgreSQL tenía una sesión `idle` de
+    `tickets` con `backend_start` 2026-12-09 18:29:20 UTC. `npm test` código
+    0 (backend sin pruebas, código 0; frontend 5/5). `npm run lint` y
+    `npm run format:check` código 0. No se ejecutaron seed ni reset.
+    `AGENTS.md` marca `db:migrate` como verificado · 2026-12-09
 
-- [ ] **T9 — Entorno de pruebas de integración**
+- [x] **T9 — Entorno de pruebas de integración**
   - RF: — (habilita las pruebas de integración y concurrencia)
   - Prioridad: Obligatorio
   - Depende de: T8
@@ -316,8 +342,27 @@ asíncronas reflejan los contratos del plan (§4).
   - Hecho cuando: con `docker compose up -d db`, `npm test` ejecuta una
     prueba de humo de integración (la aplicación responde contra
     `tickets_test`) y pasa.
+  - Pruebas: `la aplicación responde contra tickets_test`, `la fábrica
+    sustituye el proveedor de pago` (humo de integración; sin RF). Los
+    `CHECK` siguen en T10 y el seed en T11. El simulador de pago sigue en
+    T17: aquí solo está el token que la fábrica sustituye.
+  - Rojo: `npm test -w backend -- --selectProjects integration --runInBand`
+    salió con código 1. Jest reportó `Cannot find module
+    '../../src/payments/payment-gateway'` en `harness.spec.ts`. 1 suite
+    fallida, 0 pruebas.
+  - Verde: `docker compose up -d db` dejó `venta-boletos-db-1` en marcha. Con
+    el volumen ya existente, antes de la suite solo estaba la base `tickets`.
+    `npm test` salió con código 0. La primera pasada imprimió `CREATE
+    DATABASE` y aplicó `20261209182838_init` sobre `tickets_test`. La pasada
+    de cierre respondió `No pending migrations to apply`. Backend: 1 suite,
+    2/2. Frontend: 1 suite, 5/5. Una fila insertada en `Location` de
+    `tickets_test` quedó en 0 al terminar. La base `tickets` conservó
+    `Location`, `Trip`, `TicketType`, `Purchase`, `PurchaseItem`, `Ticket` y
+    `_prisma_migrations`. `npm run lint` y `npm run format:check` salieron
+    con código 0. No se ejecutaron seed ni reset, ni se añadió una migración
+    de `CHECK` · 2026-12-09
 
-- [ ] **T10 — Restricciones `CHECK` (migración SQL manual)**
+- [x] **T10 — Restricciones `CHECK` (migración SQL manual)**
   - RF: RF-8, RF-27, RNF-1
   - Prioridad: Obligatorio
   - Depende de: T9
@@ -329,8 +374,37 @@ asíncronas reflejan los contratos del plan (§4).
     destino.
   - Hecho cuando: las pruebas fallan antes de la migración, pasan después y
     la suite completa está en verde.
+  - Pruebas: `RF-27: la base rechaza available negativo`, `RF-27: la base
+    rechaza available mayor que capacity`, `RF-8: la base rechaza precio
+    cero`, `RF-8: la base rechaza capacidad cero`, `la base rechaza un viaje
+    con origen igual a destino`, `la base rechaza maxTicketsPerPurchase en
+    cero`, `la base rechaza una partida con cantidad cero`. La concurrencia
+    de RF-27 y RNF-1 sigue en T31; el seed, en T11.
+  - Rojo: `npm test -w backend -- --selectProjects integration --runInBand
+    --testPathPatterns check-constraints` salió con código 1. 1 suite, 7
+    pruebas fallidas y 0 en verde. Cada una terminó con `the database
+    accepted a row that should violate a CHECK constraint`. En ese momento
+    `tickets_test` solo tenía `20261209182838_init` (`No pending migrations
+    to apply`).
+  - Verde: `npm run db:migrate` (código 0) aplicó
+    `20261209185327_check_constraints` sobre `tickets` (0 filas en
+    `Location`, `Trip`, `TicketType` y `PurchaseItem`) y respondió que el
+    esquema quedó en sincronía. Antes de volver a probar se vaciaron las
+    tablas de negocio de `tickets_test`: el rojo había dejado filas inválidas
+    y el arranque de Jest migra antes de truncar. La primera repetición de
+    las 7 pruebas falló porque Prisma informa la violación como
+    `PrismaClientUnknownRequestError` con código PostgreSQL `23514`, no como
+    `P2004`, y el nombre de la restricción va entre comillas escapadas. La
+    aserción quedó en ese error, en `23514` y en el nombre de cada `CHECK`.
+    Después, el mismo comando salió con código 0 (7/7). `npm test` salió con
+    código 0: backend 2 suites y 9/9; frontend 1 suite y 5/5. `unit` y
+    `concurrency` siguen sin archivos de prueba. Una segunda
+    `npm run db:migrate` respondió `Already in sync` y salió con código 0.
+    En `tickets` y en `tickets_test` hay 7 `CHECK` con los predicados del
+    plan. `npm run lint` y `npm run format:check` salieron con código 0. No
+    se ejecutaron seed ni reset · 2026-12-09
 
-- [ ] **T11 — Seed con fechas relativas y `db:reset`**
+- [x] **T11 — Seed con fechas relativas y `db:reset`**
   - RF: RF-8, RF-10, RF-5 (viaje agotado), RF-3 (viajes de hoy)
   - Prioridad: Obligatorio
   - Depende de: T10
@@ -342,6 +416,27 @@ asíncronas reflejan los contratos del plan (§4).
     en los datos sembrados`.
   - Hecho cuando: las pruebas pasan, `npm run db:seed` y `npm run db:reset`
     funcionan y `AGENTS.md` los marca como verificados.
+  - Pruebas: `RF-8: cada viaje sembrado tiene al menos un tipo`, `RF-10:
+    máximo por defecto 10`, `invariante del contador en los datos sembrados`,
+    `RF-5: el viaje agotado sembrado incluye sus compras confirmadas`, `RF-3:
+    el seed incluye un viaje que sale en dos horas y otro que ya salió`, `el
+    seed no vuelve a cargar si la base ya tiene datos`
+  - Rojo: `npm test -w backend -- --selectProjects integration --runInBand
+    --testPathPatterns seed` salió con código 1. 1 suite fallida, 0 pruebas.
+    Jest: `Cannot find module '../../../database/seed'`.
+  - Verde: el mismo comando salió con código 0 (6/6). `npm test` salió con
+    código 0: backend 3 suites y 15/15 (2 de humo, 7 de `CHECK` y 6 de seed)
+    contra `tickets_test`; frontend 1 suite y 5/5. `unit` y `concurrency`
+    siguen sin archivos. `npm run lint` y `npm run format:check` salieron con
+    código 0. La primera `npm run db:seed`, con `tickets` vacía, salió con
+    código 0 y cargó el catálogo. La segunda salió con código 0 y no volvió a
+    cargar. `npm run db:reset` salió con código 0 contra `tickets` en
+    `localhost:5432`: aplicó `20261209182838_init` y
+    `20261209185327_check_constraints` y volvió a cargar el seed. No se borró
+    el volumen ni `tickets_test`. Al terminar, `tickets` tiene 3 lugares, 47
+    viajes, 87 tipos, 5 compras confirmadas, 5 partidas y 40 boletos; el
+    máximo es 10 en todos los viajes. `AGENTS.md` marca `db:seed` y
+    `db:reset` como verificados · 2026-12-09
 
 ## Fase 3 — Backend: base común y catálogo
 

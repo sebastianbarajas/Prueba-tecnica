@@ -1,4 +1,5 @@
-// Models are added with the initial migration (T8).
+// Initial schema (T8). CHECK constraints are hand-edited SQL in
+// migrations/20261209185327_check_constraints (T10). Prisma does not declare them.
 
 generator client {
   provider = "prisma-client-js"
@@ -7,4 +8,94 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum Channel {
+  WEB
+  POS
+}
+
+enum PurchaseStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+model Location {
+  id               String @id @default(uuid()) @db.Uuid
+  name             String @unique
+  timezone         String
+  originTrips      Trip[] @relation("TripOrigin")
+  destinationTrips Trip[] @relation("TripDestination")
+}
+
+model Trip {
+  id                    String       @id @default(uuid()) @db.Uuid
+  originId              String       @db.Uuid
+  destinationId         String       @db.Uuid
+  departureAt           DateTime     @db.Timestamptz(3)
+  maxTicketsPerPurchase Int          @default(10)
+  origin                Location     @relation("TripOrigin", fields: [originId], references: [id])
+  destination           Location     @relation("TripDestination", fields: [destinationId], references: [id])
+  ticketTypes           TicketType[]
+  purchases             Purchase[]
+
+  @@index([originId, destinationId, departureAt])
+}
+
+model TicketType {
+  id            String         @id @default(uuid()) @db.Uuid
+  tripId        String         @db.Uuid
+  name          String
+  priceCents    Int
+  capacity      Int
+  available     Int
+  trip          Trip           @relation(fields: [tripId], references: [id])
+  purchaseItems PurchaseItem[]
+  tickets       Ticket[]
+
+  @@unique([tripId, name])
+}
+
+model Purchase {
+  id             String         @id @default(uuid()) @db.Uuid
+  folio          String         @unique @db.Char(8)
+  tripId         String         @db.Uuid
+  channel        Channel
+  status         PurchaseStatus
+  idempotencyKey String
+  requestHash    String
+  contactName    String
+  contactEmail   String
+  totalCents     Int
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+  trip           Trip           @relation(fields: [tripId], references: [id])
+  items          PurchaseItem[]
+  tickets        Ticket[]
+
+  @@unique([channel, idempotencyKey])
+  @@index([status, createdAt])
+}
+
+model PurchaseItem {
+  purchaseId     String     @db.Uuid
+  ticketTypeId   String     @db.Uuid
+  quantity       Int
+  unitPriceCents Int
+  purchase       Purchase   @relation(fields: [purchaseId], references: [id])
+  ticketType     TicketType @relation(fields: [ticketTypeId], references: [id])
+
+  @@id([purchaseId, ticketTypeId])
+}
+
+model Ticket {
+  id            String     @id @default(uuid()) @db.Uuid
+  purchaseId    String     @db.Uuid
+  ticketTypeId  String     @db.Uuid
+  passengerName String
+  purchase      Purchase   @relation(fields: [purchaseId], references: [id])
+  ticketType    TicketType @relation(fields: [ticketTypeId], references: [id])
+
+  @@index([purchaseId])
 }

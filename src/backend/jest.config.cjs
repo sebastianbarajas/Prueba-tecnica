@@ -6,6 +6,14 @@ const shared = {
   },
 };
 
+const database = {
+  ...shared,
+  testTimeout: 30_000,
+  globalSetup: '<rootDir>/test/integration/global-setup.cjs',
+  setupFiles: ['<rootDir>/test/integration/load-test-env.cjs'],
+  setupFilesAfterEnv: ['<rootDir>/test/integration/truncate-database.ts'],
+};
+
 module.exports = {
   passWithNoTests: true,
   projects: [
@@ -15,12 +23,12 @@ module.exports = {
       testMatch: ['<rootDir>/test/unit/**/*.spec.ts'],
     },
     {
-      ...shared,
+      ...database,
       displayName: 'integration',
       testMatch: ['<rootDir>/test/integration/**/*.spec.ts'],
     },
     {
-      ...shared,
+      ...database,
       displayName: 'concurrency',
       testMatch: ['<rootDir>/test/concurrency/**/*.spec.ts'],
     },

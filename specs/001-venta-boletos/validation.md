@@ -14,27 +14,47 @@
 > RF-32, RF-33 y RF-34 queda en T29, y la E2E de RF-43 en T39. T7 recorre
 > de principio a fin la interfaz ya cubierta por T3–T6 (RF-37 a RF-43,
 > RF-50, RF-55, RF-61, RF-68 y RF-69) y no adelanta las pruebas de T32, T33,
-> T34, T35 ni T39. El resto sigue en `Sin cobertura`.
+> T34, T35 ni T39. T8 cubre solo la estructura en la base de RF-8, RF-10,
+> RF-13, RF-17 y RF-67 (tablas, enums, unicidad, índices y el máximo por
+> defecto). Los `CHECK` de RF-8 quedan en T10, el seed de RF-8 y RF-10 en
+> T11, el máximo en la respuesta en T16, la generación del folio en T18, el
+> reintento por colisión en T26, el canal fijado por la ruta en T22 y el
+> comportamiento de RF-67 en T27. T9 no cubre ningún RF: deja el entorno de
+> integración y concurrencia (`tickets_test`, migraciones, limpieza por
+> archivo y fábrica de la aplicación) y la prueba de humo. T10 añade la
+> migración `20261209185327_check_constraints`: rechaza precio o capacidad en
+> cero (RF-8), `available` negativo o mayor que `capacity` (RF-27) y deja esa
+> red de seguridad para RNF-1. La prueba de concurrencia de RF-27 y RNF-1
+> queda en T31, y el seed de RF-8 en T11. En la misma migración quedaron
+> probados, sin RF propio, origen distinto de destino,
+> `maxTicketsPerPurchase > 0` y `quantity > 0`. T11 carga el seed del plan
+> (§3.1): cada viaje sembrado tiene al menos un tipo (RF-8), el máximo
+> sembrado es 10 (RF-10), el viaje agotado trae compras confirmadas que
+> cubren el cupo (RF-5) y hay un viaje que sale en dos horas y otro que ya
+> salió (RF-3). La exclusión del viaje salido en la búsqueda sigue en T14,
+> la marca de agotado en la API en T15 y el máximo en la respuesta del
+> detalle en T16. `npm run db:seed` y `npm run db:reset` quedaron verificados
+> contra la base `tickets`. El resto sigue en `Sin cobertura`.
 
 | RF | Prioridad | Tarea | Prueba / verificación | Tipo | Resultado | Fecha |
 | -- | --------- | ----- | --------------------- | ---- | --------- | ----- |
 | RF-1 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-2 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-3 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-3 | Obligatorio | T11 | Integración: `RF-3: el seed incluye un viaje que sale en dos horas y otro que ya salió` (Mérida → Campeche, a dos horas de la carga). La exclusión en la búsqueda queda en T14 | Integración | Aprobada | 2026-12-09 |
 | RF-4 | Obligatorio | T3 | Manual: cada resultado de Mérida → Cancún el 2026-12-10 muestra tipo, precio en MXN y lugares disponibles | Manual | Aprobada | 2026-12-09 |
-| RF-5 | Obligatorio | T3 | Manual: el viaje de las 16:00 aparece como «Agotado»; el de las 11:00, con lugares, no | Manual | Aprobada | 2026-12-09 |
+| RF-5 | Obligatorio | T3, T11 | Manual (T3): el viaje de las 16:00 aparece como «Agotado»; el de las 11:00, con lugares, no. Integración (T11): `RF-5: el viaje agotado sembrado incluye sus compras confirmadas`. La marca `soldOut` en la API queda en T15 | Manual, Integración | Aprobada | 2026-12-09 |
 | RF-6 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-7 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-8 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-8 | Obligatorio | T8, T10, T11 | T8, comando: `TicketType` tiene `priceCents`, `capacity`, `available` y único (`tripId`, `name`). T10, integración: `RF-8: la base rechaza precio cero`, `RF-8: la base rechaza capacidad cero`. T11, integración: `RF-8: cada viaje sembrado tiene al menos un tipo` | Comando, Integración | Aprobada | 2026-12-09 |
 | RF-9 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-10 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-10 | Obligatorio | T8, T11 | T8, comando: `Trip.maxTicketsPerPurchase` es `integer NOT NULL DEFAULT 10`. T11, integración: `RF-10: máximo por defecto 10` (los 47 viajes sembrados valen 10). El valor en la respuesta del detalle: T16 | Comando, Integración | Aprobada | 2026-12-09 |
 | RF-11 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-12 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-13 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-13 | Obligatorio | T8 | Comando: `Purchase.folio` es `character(8)` con índice único. Generación del alfabeto: T18. Reintento si choca: T26 | Comando | Aprobada | 2026-12-09 |
 | RF-14 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-15 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-16 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-17 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-17 | Obligatorio | T8 | Comando: enum `Channel` `{WEB,POS}` en `Purchase`. Que la ruta fije el canal: T22 | Comando | Aprobada | 2026-12-09 |
 | RF-18 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-19 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-20 | Obligatorio | — | — | — | Sin cobertura | — |
@@ -44,7 +64,7 @@
 | RF-24 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-25 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-26 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-27 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-27 | Obligatorio | T10 | Integración: `RF-27: la base rechaza available negativo`, `RF-27: la base rechaza available mayor que capacity`. Compras simultáneas por ambos canales: T31 | Integración | Aprobada | 2026-12-09 |
 | RF-28 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-29 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-30 | Obligatorio | — | — | — | Sin cobertura | — |
@@ -84,11 +104,11 @@
 | RF-64 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-65 | Obligatorio | — | — | — | Sin cobertura | — |
 | RF-66 | Obligatorio | — | — | — | Sin cobertura | — |
-| RF-67 | Obligatorio | — | — | — | Sin cobertura | — |
+| RF-67 | Obligatorio | T8 | Comando: índice único (`channel`, `idempotencyKey`). La misma clave en web y punto de venta como dos compras: T27 | Comando | Aprobada | 2026-12-09 |
 | RF-68 | Obligatorio | T3, T7 | Manual (T3 y T7): `min` del día actual (2026-12-09); la fecha 2026-12-08 deja el campo inválido, el botón deshabilitado y «No puedes elegir una fecha anterior a hoy.» | Manual | Aprobada | 2026-12-09 |
 | RF-69 | Obligatorio | T5, T7 | Manual (T5 y T7): «Intentar de nuevo» conserva 1 general, pasajero y contacto «Luis Pérez», luis@example.com y total $650.00. T7 no observó la clave nueva; queda en T32. Prueba de pantalla: T35 | Manual | Aprobada | 2026-12-09 |
 | RF-70 | Obligatorio | — | — | — | Sin cobertura | — |
-| RNF-1 | Obligatorio | — | — | — | Sin cobertura | — |
+| RNF-1 | Obligatorio | T10 | Integración: los `CHECK` `available >= 0` y `available <= capacity` rechazan filas inválidas (las dos pruebas de RF-27). La prueba de concurrencia por ambos canales queda en T31 | Integración | Aprobada | 2026-12-09 |
 | RNF-2 | Obligatorio | — | — | — | Sin cobertura | — |
 | RNF-3 | Obligatorio | T2 | `RNF-3: la navegación está en español`; `RNF-3: un código desconocido se explica en español` | Unitaria | Aprobada | 2026-12-09 |
 | RNF-4 | Obligatorio | — | — | — | Sin cobertura | — |
