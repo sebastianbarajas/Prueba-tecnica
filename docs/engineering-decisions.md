@@ -844,12 +844,16 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   aplican las migraciones, vacían las tablas de negocio antes de cada archivo
   y arrancan la aplicación con Supertest. La fábrica acepta un proveedor de
   pago en el token `PAYMENT_GATEWAY`. T17 añadió las unitarias del simulador
-  (`RF-44`, `RF-45`, `RF-59`). El resto de las pruebas de cada RF sigue en su
-  tarea. La E2E sigue en T39.
+  (`RF-44`, `RF-45`, `RF-59`). T33 añadió las unitarias de la página de
+  búsqueda con React Testing Library (`RF-68`, `RF-50` y la búsqueda de
+  `RF-40`). El resto de las pruebas de cada RF sigue en su tarea. La E2E
+  sigue en T39.
 - **Evidencia de validación:** T9 ejecutó `npm test` con código 0. La prueba
   de humo comprobó `GET /api` y que la conexión de la aplicación es
-  `tickets_test` (backend 2/2, frontend 5/5). El resto de esta decisión no
-  está validado.
+  `tickets_test` (backend 2/2, frontend 5/5). T33 ejecutó `npm test` con
+  código 0 (backend 24 suites y 90/90; frontend 3 suites y 11/11) tras
+  restaurar la rotura de DEC-023. El resto de esta decisión no está
+  validado.
 
 ### DEC-022: Estructura, herramientas y ejecución local
 
@@ -916,7 +920,8 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   8.75.0, Prettier 3.10.2, Jest 30.5.2, ts-jest 29.4.15, Supertest 7.3.2,
   `@types/supertest` 7.2.1 (Supertest 7.3.2 no publica tipos) y Playwright
   1.65.2. T12 instaló `class-validator` 0.15.1 y `class-transformer` 0.5.1,
-  ya previstos en esta decisión.
+  ya previstos en esta decisión. T33 instaló `@testing-library/react` 16.3.3
+  y `@testing-library/dom` 10.4.2, ya previstos en esta decisión.
   TypeScript se queda en la línea 5 porque DEC-022 la fija y typescript-eslint
   8 exige `<6.1`. NestJS se queda en 11, no en 12. Prisma se queda en 6.19.3:
   Prisma 7 exige un adaptador de driver y mueve la URL a `prisma.config.ts`,
@@ -931,8 +936,18 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   la base falta. T10 aplicó `20261209185327_check_constraints` con el mismo
   `npm run db:migrate` en desarrollo y con `prisma migrate deploy` en el
   arranque de Jest. T11 dejó `npm run db:seed` y `npm run db:reset`
-  verificados contra `tickets`. Siguen pendientes el reenvío `/api`, los
-  Dockerfiles y publicar el backend solo en `127.0.0.1`.
+  verificados contra `tickets`. T32 (2026-12-09) reenvía las rutas públicas
+  con `BACKEND_URL` y sustituyó los mocks de `lib/api` por `fetch` relativo
+  a `/api`. T36 (2026-12-09) añadió `src/backend/Dockerfile`,
+  `src/frontend/Dockerfile` y los servicios `backend` y `frontend`. El
+  frontend se construye con `BACKEND_URL=http://backend:3001`. El backend se
+  publica solo en `127.0.0.1:3001`. Al arrancar ejecuta `prisma migrate
+  deploy`, `src/database/seed.ts` (solo si la base está vacía) y el proceso
+  de Nest, que barre las compras *PENDING* en `onApplicationBootstrap` antes
+  de escuchar. La imagen del backend instala `openssl` porque el motor de
+  Prisma lo necesita en `node:24-bookworm-slim`. `next build` no typecheckea
+  `src/frontend/test`: ese directorio quedó fuera del `tsconfig` de la app
+  y Jest sigue usando `tsconfig.spec.json`. `npm run test:e2e` sigue en T39.
 - **Evidencia de validación:** T1 verificó `npm install`, `docker compose up
   -d db`, `npm run dev`, `npm test` (sin pruebas, código 0), `npm run lint` y
   `npm run format:check`. T8 verificó `npm run db:migrate` y que el backend
@@ -941,7 +956,15 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   verificó que `npm run db:migrate` aplica también
   `20261209185327_check_constraints` y que el arranque de Jest la aplica en
   `tickets_test`. T11 verificó `npm run db:seed` y `npm run db:reset` contra
-  `tickets` (código 0). El resto de esta decisión no está validado.
+  `tickets` (código 0). T32 verificó el reenvío: `GET
+  http://localhost:3000/api/origins` respondió 200 con el JSON del backend y
+  `POST /api/pos/purchases` en el puerto 3000 respondió 404 de Next.js. La
+  búsqueda con `npm run dev` mostró los viajes del seed. T36 verificó
+  `docker compose up --build`: la primera ejecución salió con código 1 y la
+  segunda sigue en primer plano, con el backend healthy en `127.0.0.1:3001`
+  y el frontend en `:3000`. Sobre el volumen ya sembrado no recargó el seed.
+  En el navegador, Mérida → Cancún el 2026-12-10 mostró los viajes del seed.
+  No se usó un volumen vacío. `test:e2e` sigue sin validar.
 
 ### DEC-023: Rojo por rotura deliberada del código cuando el comportamiento ya existe
 
@@ -977,8 +1000,19 @@ Los `id` UUID no tienen default en la base: los asigna Prisma Client
   restauración a su evidencia.
 - **Riesgos:** dejar la rotura en el código por descuido; lo cubre el paso de
   restaurar y volver a ejecutar la suite en verde antes de cerrar la tarea.
-- **Implementación:** pendiente.
-- **Evidencia de validación:** pendiente.
+- **Implementación:** parcial en T33 (2026-12-09). En
+  `src/frontend/app/page.tsx` se vació `min`, se fijaron los destinos sin
+  usar la respuesta del origen y se quitó `!searching` de `canSearch`. Las
+  tres pruebas de la página de búsqueda fallaron por su aserción y se
+  restauró el archivo. T31 ya había aplicado la misma convención al `UPDATE`
+  condicional. T34, T35 y T39 siguen pendientes.
+- **Evidencia de validación:** T33, con la rotura: `RF-68` esperaba `min`
+  `2026-12-09` y recibió `""`; `RF-50` esperaba solo Campeche y Cancún para
+  Mérida y recibió también Mérida; `RF-40` esperaba el botón deshabilitado y
+  recibió `disabled` false (`npm test -w frontend -- --testPathPatterns
+  search-page --runInBand`, código 1, 3/3). Tras restaurar, `npm test` salió
+  con código 0 (backend 90/90, frontend 11/11). `git diff` de la página
+  quedó vacío.
 
 ## 5. Flujo de operaciones críticas
 
@@ -1093,3 +1127,14 @@ Planeado (no implementado). Registro de una compra (diagrama en el plan, §5):
   `SimulatedPaymentGateway` y `PAYMENT_SIMULATION_MODE`. DEC-020: el modo
   `fail` lanza un error inmediato. El servicio de compra, el tiempo límite
   y el barrido siguen pendientes.
+- 2026-12-09: T32, cliente HTTP y reenvío. DEC-022 queda con el reenvío de
+  las rutas públicas mediante `BACKEND_URL`. Los Dockerfiles siguen
+  pendientes.
+- 2026-12-09: T33, unitarias de la página de búsqueda. DEC-021 queda con
+  esas pruebas. DEC-022: `@testing-library/react` 16.3.3 y
+  `@testing-library/dom` 10.4.2. DEC-023 queda parcial: rotura restaurada de
+  `min`, destinos y botón de búsqueda. T34, T35 y T39 siguen pendientes.
+- 2026-12-09: T36, Compose completo. DEC-022 queda con los Dockerfiles, el
+  backend solo en `127.0.0.1:3001` y `BACKEND_URL=http://backend:3001` al
+  construir el frontend. La búsqueda del stack mostró el seed. `test:e2e`
+  sigue en T39.

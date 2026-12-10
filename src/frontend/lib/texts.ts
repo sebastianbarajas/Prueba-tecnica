@@ -45,7 +45,7 @@ export const texts = {
   purchase: {
     title: 'Comprar boletos',
     demoNotice:
-      'Esta pantalla usa datos de demostración: enviar no reserva lugares ni realiza un cobro.',
+      'El cobro es simulado. Enviar registra la compra en este sistema.',
     loadingTrip: 'Cargando viaje…',
     maxPerPurchase: (count: number): string =>
       count === 1
@@ -70,16 +70,6 @@ export const texts = {
     totalLabel: 'Total',
     submit: 'Enviar compra',
     submitting: 'Enviando la compra…',
-    simulatedResultLabel: 'Resultado de demostración',
-    simulatedResultNotice:
-      'Solo para recorrer el prototipo. No reserva lugares ni realiza un cobro.',
-    simulatedResultOption: {
-      confirmed: 'Confirmada',
-      rejected: 'Pago rechazado',
-      insufficient_capacity: 'Cupo insuficiente',
-      departed: 'Viaje ya salido',
-      invalid: 'Datos inválidos',
-    },
     rejectedTitle: 'El pago fue rechazado',
     rejectedBody: 'No se realizó ningún cobro y no se emitieron boletos.',
     folioReference: (folio: string): string =>
@@ -88,8 +78,7 @@ export const texts = {
   },
   confirmed: {
     title: 'Compra confirmada',
-    demoNotice:
-      'Esta compra es de demostración: el folio y los boletos no son una reserva real.',
+    demoNotice: 'El cobro de esta compra fue simulado.',
     loading: 'Cargando la compra…',
     folioLine: (folio: string): string => `Folio: ${folio}`,
     ticketsTitle: 'Boletos',
@@ -99,10 +88,8 @@ export const texts = {
   },
   lookup: {
     title: 'Consulta por folio',
-    demoNotice:
-      'Consulta de demostración. K7XM4QPA es una compra confirmada y B7NP4QRS una rechazada; no son reservas reales.',
-    resultNotice:
-      'Esta consulta es de demostración y no es un comprobante real.',
+    demoNotice: 'Escribe el folio para consultar una compra.',
+    resultNotice: 'El correo de contacto se muestra enmascarado.',
     folioLabel: 'Folio',
     submit: 'Consultar',
     consulting: 'Consultando la compra…',

@@ -1212,7 +1212,7 @@ asíncronas reflejan los contratos del plan (§4).
 
 ## Fase 6 — Frontend real
 
-- [ ] **T32 — Cliente HTTP en `lib/api` y reenvío a la API**
+- [x] **T32 — Cliente HTTP en `lib/api` y reenvío a la API**
   - RF: RF-28, RF-29, RF-36, RF-69
   - Prioridad: Obligatorio
   - Depende de: T7, T16, T29
@@ -1227,8 +1227,36 @@ asíncronas reflejan los contratos del plan (§4).
     nueva`, `RF-36: envía el token de pago`.
   - Hecho cuando: las pruebas pasan y, con `npm run dev`, la búsqueda muestra
     los viajes del seed.
+  - Pruebas: `RF-28: la compra envía Idempotency-Key`, `RF-69: el reintento
+    tras rechazo usa una clave nueva`, `RF-36: envía el token de pago`
+  - Rojo: la primera ejecución salió con código 1 antes de llegar a `fetch`
+    (`Response is not defined` en jsdom). Se sustituyó el doble por un objeto
+    con `ok`, `status` y `text`. La segunda ejecución, todavía con los mocks,
+    salió con código 1: 1 suite fallida y 3 pruebas fallidas. Las tres
+    esperaban 1 llamada a `fetch` y recibieron 0, porque `createWebPurchase`
+    no salía de la memoria del prototipo.
+  - Verde: `npm test -w frontend -- --testPathPatterns api-client` salió con
+    código 0 (3/3). `npm test` salió con código 0: backend 24 suites y 90/90;
+    frontend 2 suites y 8/8 (las 5 de textos y estas 3). `npm run lint` y
+    `npm run format:check` salieron con código 0. Jest respondió que no había
+    migraciones pendientes en `tickets_test`. Con `npm run dev` ya en marcha,
+    la búsqueda Mérida → Cancún del 2026-12-10 mostró los cinco viajes del
+    seed (08:30, 11:00, 14:00, 16:00 «Agotado» y 23:30; General $650.00 y
+    Preferente $950.00). Los orígenes fueron Campeche, Cancún y Mérida; los
+    destinos de Mérida, Campeche y Cancún. `GET http://localhost:3000/api/origins`
+    respondió 200 con el JSON del backend (`x-powered-by: Express`).
+    `POST http://localhost:3000/api/pos/purchases` respondió 404 HTML de
+    Next.js, sin llegar al backend. La compra de 1 general en el viaje de las
+    08:30 (pasajero y contacto «Ana López», ana@gmail.com) dejó el formulario
+    en «Enviando la compra…» y abrió `/purchases/DPUXKGA7` con «Compra
+    confirmada» y el boleto «General · ANA LÓPEZ». La pantalla de compra ya
+    no ofrece el resultado de demostración. `GET /api/purchases/DPUXKGA7` por
+    el puerto 3000 respondió 200 `CONFIRMED`, canal `WEB`, correo
+    `a***@gmail.com` y total 65000. El General de ese viaje quedó en 29. Esa
+    compra quedó en la base de desarrollo `tickets`. No se inició T33 ·
+    2026-12-09
 
-- [ ] **T33 — Pruebas de la página de búsqueda**
+- [x] **T33 — Pruebas de la página de búsqueda**
   - RF: RF-68, RF-50, RF-40
   - Prioridad: Obligatorio
   - Depende de: T32
@@ -1238,8 +1266,29 @@ asíncronas reflejan los contratos del plan (§4).
     destinos según el origen`, `RF-40: botón deshabilitado durante la
     búsqueda`.
   - Hecho cuando: las pruebas pasan (rojo demostrado según las convenciones).
+  - Pruebas: `RF-68: fecha mínima hoy`, `RF-50: destinos según el origen`,
+    `RF-40: botón deshabilitado durante la búsqueda`
+  - Rojo: la primera ejecución, antes de instalar React Testing Library,
+    salió con código 1 y 0 pruebas (`Cannot find module
+    '@testing-library/react'`). Tras instalarla, `RF-50` falló porque el mock
+    conservaba la llamada de `RF-68`; se aisló con `mockReset` y las tres
+    pasaron sobre la pantalla ya existente. Según DEC-023 se rompió
+    `app/page.tsx`: `min=""`, destinos fijos (Campeche, Cancún y Mérida) y
+    se quitó `!searching` de `canSearch`. `npm test -w frontend --
+    --testPathPatterns search-page --runInBand` salió con código 1: 3/3
+    fallidas. `RF-68` esperaba `min` `2026-12-09` y recibió `""`. `RF-50`
+    esperaba solo Campeche y Cancún para Mérida y recibió también Mérida.
+    `RF-40` esperaba el botón deshabilitado durante «Buscando viajes…» y
+    recibió `disabled` false. Se restauró la página; `git diff` de
+    `src/frontend/app/page.tsx` quedó vacío.
+  - Verde: el mismo comando salió con código 0 (3/3). `npm test` salió con
+    código 0: backend 24 suites y 90/90; frontend 3 suites y 11/11 (5 de
+    textos, 3 del cliente HTTP y estas 3). Jest respondió que no había
+    migraciones pendientes en `tickets_test`. `npm run lint` y
+    `npm run format:check` salieron con código 0. La pantalla no cambió.
+    No se inició T34 · 2026-12-09
 
-- [ ] **T34 — Pruebas de la página de compra**
+- [x] **T34 — Pruebas de la página de compra**
   - RF: RF-39, RF-61, RF-40
   - Prioridad: Obligatorio
   - Depende de: T32
@@ -1248,8 +1297,29 @@ asíncronas reflejan los contratos del plan (§4).
     máximo`, `RF-61: desglose y total`, `RF-40: no permite reenviar mientras
     carga`.
   - Hecho cuando: las pruebas pasan (rojo demostrado según las convenciones).
+  - Pruebas: `RF-39: no permite superar el máximo`, `RF-61: desglose y
+    total`, `RF-40: no permite reenviar mientras carga`
+  - Rojo: la primera ejecución, sobre la pantalla ya existente, salió con
+    código 0 (3/3). Según DEC-023 se rompió
+    `app/trips/[tripId]/page.tsx`: `changeQuantity` aceptó la cantidad pedida
+    sin el tope, se quitó el aviso del máximo, el «+» dejó de deshabilitarse
+    al llegar al tope, el desglose no renderizó líneas y el total quedó en
+    `formatPrice(0)`, y el envío dejó de mirar `submitLock` y `submitting`
+    (el botón solo dependía de `!formComplete`). `npm test -w frontend --
+    --testPathPatterns purchase-page --runInBand` salió con código 1: 3/3
+    fallidas. `RF-39` esperaba cantidad `"10"` y recibió `"11"`. `RF-61` no
+    encontró «General: $650.00 × 2 = $1,300.00» (la lista del desglose estaba
+    vacía y el total seguía en «Total: $0.00»). `RF-40` esperaba el botón
+    deshabilitado durante «Enviando la compra…» y recibió `disabled` false.
+    Se restauró la página; la rotura no quedó en el archivo.
+  - Verde: el mismo comando salió con código 0 (3/3). `npm test` salió con
+    código 0: backend 24 suites y 90/90; frontend 4 suites y 14/14 (5 de
+    textos, 3 del cliente HTTP, 3 de búsqueda y estas 3). Jest respondió que
+    no había migraciones pendientes en `tickets_test`. `npm run lint` y
+    `npm run format:check` salieron con código 0. La pantalla no cambió.
+    No se inició T35 · 2026-12-09
 
-- [ ] **T35 — Pruebas del resultado: rechazo y errores**
+- [x] **T35 — Pruebas del resultado: rechazo y errores**
   - RF: RF-42, RF-55, RF-69
   - Prioridad: Obligatorio
   - Depende de: T32
@@ -1259,10 +1329,34 @@ asíncronas reflejan los contratos del plan (§4).
     `RF-55: rechazo como mensaje principal y folio secundario`, `RF-69:
     reintentar conserva los datos`.
   - Hecho cuando: las pruebas pasan (rojo demostrado según las convenciones).
+  - Pruebas: `RF-42: mensaje en español por código (INSUFFICIENT_CAPACITY,
+    TRIP_DEPARTED, VALIDATION_ERROR)`, `RF-55: rechazo como mensaje principal
+    y folio secundario`, `RF-69: reintentar conserva los datos`
+  - Rojo: la primera ejecución, sobre la pantalla ya existente, salió con
+    código 0 (3/3). Según DEC-023 se rompió
+    `app/trips/[tripId]/page.tsx`: `messageFrom` devolvió el código del error
+    en lugar del mensaje en español; en el rechazo, el folio pasó a ser el
+    encabezado, «El pago fue rechazado» quedó en un párrafo pequeño, se
+    quitó «No se realizó ningún cobro y no se emitieron boletos.» y se
+    mostraron los boletos de la respuesta (el botón «Intentar de nuevo»
+    siguió); al reintentar se vaciaron cantidades, pasajeros y contacto.
+    `npm test -w frontend -- --testPathPatterns purchase-result --runInBand`
+    salió con código 1: 3/3 fallidas. `RF-42` esperaba «No hay cupo
+    suficiente.» y recibió `INSUFFICIENT_CAPACITY` (no llegó a los otros dos
+    códigos). `RF-55` esperaba el encabezado «El pago fue rechazado» y
+    recibió «Folio de referencia para soporte: ECFE59NB». `RF-69` esperaba
+    cantidad `"1"` y recibió `"0"`. Se restauró la página; la rotura no
+    quedó en el archivo.
+  - Verde: el mismo comando salió con código 0 (3/3). `npm test` salió con
+    código 0: backend 24 suites y 90/90; frontend 5 suites y 17/17 (5 de
+    textos, 3 del cliente HTTP, 3 de búsqueda, 3 de compra y estas 3). Jest
+    respondió que no había migraciones pendientes en `tickets_test`.
+    `npm run lint` y `npm run format:check` salieron con código 0. La
+    pantalla no cambió. No se inició T36 · 2026-12-09
 
 ## Fase 7 — Ejecución completa, cajero y documentación
 
-- [ ] **T36 — Docker Compose completo**
+- [x] **T36 — Docker Compose completo**
   - RF: — (enunciado §4, constitución punto 1)
   - Prioridad: Obligatorio
   - Depende de: T30, T32
@@ -1274,8 +1368,31 @@ asíncronas reflejan los contratos del plan (§4).
   - Hecho cuando: desde un clon limpio, `docker compose up --build` deja la
     búsqueda funcionando en `http://localhost:3000` con los datos del seed y
     `AGENTS.md` marca el comando como verificado.
+  - Pruebas: verificación por comando y manual (sin RF; el plan no asigna
+    prueba automatizada).
+  - Rojo: no aplica una prueba con nombre de RF. Antes del cambio,
+    `docker compose config --services` solo listaba `db`. La primera
+    `docker compose up --build` salió con código 1: `next build` falló al
+    typecheckear `test/unit/api-client.spec.ts` (el mock de `fetch` no
+    coincide con el tipo del DOM).
+  - Verde: se excluyó `test` del `tsconfig` de la app. `npm test` salió con
+    código 0: backend 24 suites y 90/90; frontend 5 suites y 17/17.
+    `npm run lint` y `npm run format:check` salieron con código 0. La
+    segunda `docker compose up --build` construyó `venta-boletos-backend` y
+    `venta-boletos-frontend` (Node v24.24.0 en la imagen) y sigue en primer
+    plano, sin código de salida. `db` quedó healthy, el backend healthy en
+    `127.0.0.1:3001` y el frontend en `:3000`. El arranque imprimió
+    `No pending migrations to apply.` y «La base ya tiene datos; no se
+    volvió a cargar el seed.», y después `Nest application successfully
+    started`. El volumen `tickets-db` ya existía: no se borró para simular
+    un clon vacío. En `http://localhost:3000`, Mérida → Cancún el
+    2026-12-10 mostró cinco viajes del seed (08:30 con 29 generales,
+    11:00, 14:00, 16:00 agotado y 23:30). `GET /api/origins` por el puerto
+    3000 respondió 200 con Campeche, Cancún y Mérida. `POST
+    /api/pos/purchases` en el 3000 respondió 404 de Next.js. `AGENTS.md`
+    marca el comando como verificado. No se inició T37 · 2026-12-09
 
-- [ ] **T37 — Colección de Postman del cajero**
+- [x] **T37 — Colección de Postman del cajero**
   - RF: RF-17, RF-67 (H3)
   - Prioridad: Importante
   - Depende de: T36
@@ -1286,8 +1403,29 @@ asíncronas reflejan los contratos del plan (§4).
   - Hecho cuando: ejecutada en orden contra el stack de T36, la compra POS
     responde 201 con `channel: "POS"`, el reintento devuelve el mismo folio y
     la consulta lo encuentra.
+  - Pruebas: verificación manual (el plan no asigna prueba automatizada a
+    T37; RF-17 y RF-67 ya tienen integración en T22 y T27).
+  - Rojo: no aplica una prueba con nombre de RF. Antes del cambio,
+    `docs/postman/` no existía. La primera ejecución de
+    `docs/postman/cashier.postman_collection.json` con Newman salió con
+    código 1: el script de la búsqueda lanzó `Intl is not defined`, la fecha
+    quedó vacía, `GET /trips` respondió 400 y las 14 aserciones fallaron. El
+    script de la compra sí generó una clave (`9xslxW7YLZotjExT`).
+  - Verde: la fecha quedó como el día siguiente en UTC−6, sin `Intl`.
+    `npm test` salió con código 0: backend 24 suites y 90/90; frontend 5
+    suites y 17/17. `npm run lint` y `npm run format:check` salieron con
+    código 0. Contra el stack de T36 (`db` y `backend` healthy,
+    `127.0.0.1:3001`), la ejecución manual de las cinco peticiones en orden
+    salió con código 0: búsqueda Mérida → Cancún el 2026-12-10 respondió 200
+    y eligió el viaje de las 08:30; el detalle respondió 200 y eligió
+    General; `POST /pos/purchases` con clave `mbTXe8RMn5JM570m`, sin campo
+    `channel`, respondió 201 `CONFIRMED` con `channel` `POS` y folio
+    `3DV7MX7Z`; el reintento con la misma clave respondió 201 con ese mismo
+    folio; `GET /purchases/3DV7MX7Z` respondió 200 y lo encontró con canal
+    `POS`. No se repitió Newman después de quitar `Intl`. No se inició T38 ·
+    2026-12-09
 
-- [ ] **T38 — README: secciones exigidas por el enunciado**
+- [x] **T38 — README: secciones exigidas por el enunciado**
   - RF: — (entregable del enunciado)
   - Prioridad: Obligatorio
   - Depende de: T37
@@ -1298,10 +1436,26 @@ asíncronas reflejan los contratos del plan (§4).
   - Verificación: Manual.
   - Hecho cuando: el README contiene cada sección, solo documenta lo
     implementado y sus comandos coinciden con los verificados en `AGENTS.md`.
+  - Pruebas: verificación manual (el plan no asigna prueba automatizada a
+    T38; no hay RF).
+  - Rojo: no aplica. No hay prueba con nombre de RF ni pantalla que romper.
+    DEC-023 no corresponde: la tarea no pide una rotura deliberada.
+  - Verde: el README (§1 a §8 y §11) incluye modelo de datos, decisiones de
+    arquitectura y diseño, supuestos, casos límite, riesgos técnicos y
+    consideraciones postergadas, con enlace a `docs/engineering-decisions.md`.
+    La §11 describe el comportamiento ya implementado (cupo, idempotencia,
+    pago simulado, barrido) y deja `npm run test:e2e` como previsto en T39,
+    igual que `AGENTS.md`. Los comandos de instalación, base, desarrollo,
+    migración, seed, reset, Compose, `npm test`, `npm run lint` y
+    `npm run format:check` son los verificados en `AGENTS.md`; `test:e2e`
+    sigue previsto. `npm test` salió con código 0: backend 24 suites y 90/90;
+    frontend 5 suites y 17/17. `npm run lint` y `npm run format:check`
+    salieron con código 0. No cambió la interfaz. No se inició T39 ·
+    2026-12-09
 
 ## Fase 8 — Prueba extremo a extremo (única)
 
-- [ ] **T39 — E2E del flujo principal (Playwright)**
+- [x] **T39 — E2E del flujo principal (Playwright)**
   - RF: RF-37, RF-38, RF-41, RF-43 (y RF-1, RF-12, RF-32 de extremo a extremo)
   - Prioridad: Obligatorio
   - Depende de: T36
@@ -1312,3 +1466,23 @@ asíncronas reflejan los contratos del plan (§4).
     folio), confirmación de que la prueba falla y restauración.
   - Hecho cuando: `npm run test:e2e` pasa, la rotura deliberada queda
     registrada y `AGENTS.md` marca `test:e2e` como verificado.
+  - Pruebas: `RF-1/RF-12/RF-32/RF-37/RF-38/RF-41/RF-43: busca un viaje, compra, ve el folio y lo consulta`
+    (`tests/e2e/main-flow.spec.ts`). Playwright 1.65.2, un solo navegador
+    (Chromium; la config no añade otros). Contra el stack de Compose en
+    `http://localhost:3000`, con el pago en `approve`.
+  - Rojo: el flujo ya existía. Tras ajustar selectores de la prueba (no de
+    la app), `npm run test:e2e` salió con código 0 (1 passed, 4.9s). Rotura:
+    se quitó el párrafo `Folio:` de
+    `src/frontend/app/purchases/[folio]/page.tsx` y se reconstruyó solo
+    `frontend` (`docker compose up -d --no-deps --build frontend`). La
+    prueba salió con código 1: llegó a «Compra confirmada», viaje Mérida →
+    Cancún (10 dic 2026, 08:30), contacto CONTACTO E2E, total $650.00 y
+    boleto «General · ANA E2E», y falló porque no encontró `Folio:` (timeout
+    5000ms en `expect(folioLine).toBeVisible()`). Se restauró ese párrafo
+    (el diff de la página quedó vacío) y se volvió a construir `frontend`.
+    `db` y `backend` no se detuvieron.
+  - Verde: `npm run test:e2e` salió con código 0 (1 passed, 5.3s). `npm test`
+    salió con código 0: backend 24 suites y 90/90; frontend 5 suites y
+    17/17. `npm run lint` y `npm run format:check` salieron con código 0.
+    `AGENTS.md` marca `test:e2e` como verificado. No se inició otra tarea ·
+    2026-12-09

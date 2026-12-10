@@ -2,14 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import {
-  createWebPurchase,
-  getTrip,
-  isSimulatedPurchaseResult,
-  setSimulatedPurchaseResult,
-  SIMULATED_PURCHASE_RESULTS,
-  type SimulatedPurchaseResult,
-} from '../../../lib/api';
+import { createWebPurchase, getTrip } from '../../../lib/api';
 import { getPaymentToken } from '../../../lib/payment-token';
 import { texts, translateError } from '../../../lib/texts';
 import type { Purchase, TicketType, TripDetail } from '../../../lib/types';
@@ -102,8 +95,6 @@ export default function TripPurchasePage() {
   const [contactEmail, setContactEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [simulatedResult, setSimulatedResult] =
-    useState<SimulatedPurchaseResult>('confirmed');
   const [rejectedPurchase, setRejectedPurchase] = useState<Purchase | null>(
     null,
   );
@@ -213,7 +204,6 @@ export default function TripPurchasePage() {
     setSubmitting(true);
     setErrorMessage('');
     setRejectedPurchase(null);
-    setSimulatedPurchaseResult(simulatedResult);
     const items = trip.ticketTypes
       .filter((type) => (quantities[type.id] ?? 0) > 0)
       .map((type) => ({
@@ -476,30 +466,6 @@ export default function TripPurchasePage() {
               {`${texts.purchase.totalLabel}: ${formatPrice(totalCents)}`}
             </p>
           </section>
-
-          <label className="grid gap-1">
-            <span>{texts.purchase.simulatedResultLabel}</span>
-            <select
-              value={simulatedResult}
-              disabled={submitting}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (isSimulatedPurchaseResult(value)) {
-                  setSimulatedResult(value);
-                }
-              }}
-              className={fieldClassName}
-            >
-              {SIMULATED_PURCHASE_RESULTS.map((result) => (
-                <option key={result} value={result}>
-                  {texts.purchase.simulatedResultOption[result]}
-                </option>
-              ))}
-            </select>
-            <span className="text-sm text-neutral-700">
-              {texts.purchase.simulatedResultNotice}
-            </span>
-          </label>
 
           <button
             type="submit"

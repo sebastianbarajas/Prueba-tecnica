@@ -7,5 +7,6 @@
     "noEmit": true,
     "types": ["jest", "node"]
   },
-  "include": ["test/**/*.ts", "test/**/*.tsx", "app/**/*.ts", "app/**/*.tsx"]
+  "include": ["test/**/*.ts", "test/**/*.tsx", "app/**/*.ts", "app/**/*.tsx"],
+  "exclude": ["node_modules"]
 }

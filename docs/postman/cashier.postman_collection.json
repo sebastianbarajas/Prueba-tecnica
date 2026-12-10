@@ -1,0 +1,295 @@
+{
+  "info": {
+    "name": "Cajero — punto de venta",
+    "description": "Flujo del cajero contra el backend del stack (http://127.0.0.1:3001/api). Ejecutar en orden: buscar viajes, ver el detalle, comprar en el punto de venta, reintentar con la misma clave y consultar el folio.\n\nLa compra genera `Idempotency-Key` en cada envío. El reintento reutiliza esa clave y no crea otra. El cuerpo no envía el canal: `POST /pos/purchases` lo fija en POS.\n\nOrigen y destino salen del seed (Mérida → Cancún). La fecha es el día siguiente en America/Merida (UTC−6, sin horario de verano), que es el primer día de viajes del seed.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3001/api"
+    },
+    {
+      "key": "origin",
+      "value": "Mérida"
+    },
+    {
+      "key": "destination",
+      "value": "Cancún"
+    },
+    {
+      "key": "travelDate",
+      "value": ""
+    },
+    {
+      "key": "tripId",
+      "value": ""
+    },
+    {
+      "key": "ticketTypeId",
+      "value": ""
+    },
+    {
+      "key": "idempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "usedIdempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "folio",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Buscar viajes",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const meridaOffsetMs = 6 * 60 * 60 * 1000;",
+              "const meridaNow = new Date(Date.now() - meridaOffsetMs);",
+              "const shifted = new Date(",
+              "  Date.UTC(",
+              "    meridaNow.getUTCFullYear(),",
+              "    meridaNow.getUTCMonth(),",
+              "    meridaNow.getUTCDate() + 1,",
+              "  ),",
+              ");",
+              "const year = String(shifted.getUTCFullYear());",
+              "const month = String(shifted.getUTCMonth() + 1).padStart(2, '0');",
+              "const day = String(shifted.getUTCDate()).padStart(2, '0');",
+              "pm.collectionVariables.set('travelDate', year + '-' + month + '-' + day);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const trips = pm.response.json();",
+              "",
+              "pm.test('la búsqueda responde 200', function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('hay un viaje con lugares', function () {",
+              "  pm.expect(trips).to.be.an('array');",
+              "  const trip = trips.find(function (item) {",
+              "    return item.ticketTypes.some(function (type) {",
+              "      return type.available > 0;",
+              "    });",
+              "  });",
+              "  pm.expect(trip).to.be.an('object');",
+              "  pm.collectionVariables.set('tripId', trip.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/trips?origin={{origin}}&destination={{destination}}&date={{travelDate}}",
+        "description": "Busca viajes del seed de Mérida a Cancún en el día siguiente (hora de Mérida). Guarda el id del primer viaje que todavía tiene lugares."
+      }
+    },
+    {
+      "name": "Ver detalle del viaje",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const trip = pm.response.json();",
+              "",
+              "pm.test('el detalle responde 200', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(trip.id).to.eql(pm.collectionVariables.get('tripId'));",
+              "});",
+              "",
+              "pm.test('el detalle tiene un tipo con lugares', function () {",
+              "  pm.expect(trip.ticketTypes).to.be.an('array');",
+              "  const ticketType = trip.ticketTypes.find(function (type) {",
+              "    return type.available > 0;",
+              "  });",
+              "  pm.expect(ticketType).to.be.an('object');",
+              "  pm.collectionVariables.set('ticketTypeId', ticketType.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/trips/{{tripId}}",
+        "description": "Carga el viaje elegido y guarda el id del primer tipo de boleto con lugares."
+      }
+    },
+    {
+      "name": "Comprar en punto de venta",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const alphabet =",
+              "  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';",
+              "let key = '';",
+              "for (let index = 0; index < 16; index += 1) {",
+              "  key += alphabet.charAt(Math.floor(Math.random() * alphabet.length));",
+              "}",
+              "pm.collectionVariables.set('idempotencyKey', key);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const purchase = pm.response.json();",
+              "",
+              "pm.test('la compra POS responde 201', function () {",
+              "  pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test('el canal es POS', function () {",
+              "  pm.expect(purchase.channel).to.eql('POS');",
+              "});",
+              "",
+              "pm.test('la compra trae folio', function () {",
+              "  pm.expect(purchase.folio).to.be.a('string').and.not.empty;",
+              "  pm.collectionVariables.set('folio', purchase.folio);",
+              "  pm.collectionVariables.set(",
+              "    'usedIdempotencyKey',",
+              "    pm.collectionVariables.get('idempotencyKey'),",
+              "  );",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{idempotencyKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"tripId\": \"{{tripId}}\",\n  \"contact\": {\n    \"name\": \"Rosa Cajero\",\n    \"email\": \"rosa.cajero@example.com\"\n  },\n  \"items\": [\n    {\n      \"ticketTypeId\": \"{{ticketTypeId}}\",\n      \"quantity\": 1,\n      \"passengerNames\": [\"Rosa Cajero\"]\n    }\n  ],\n  \"payment\": {\n    \"token\": \"tok_simulated\"\n  }\n}\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/pos/purchases",
+        "description": "Registra una compra del cajero. Cada envío genera una clave de idempotencia nueva. El cuerpo no incluye el canal."
+      }
+    },
+    {
+      "name": "Reintentar la misma compra",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const purchase = pm.response.json();",
+              "",
+              "pm.test('el reintento responde 201', function () {",
+              "  pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test('el reintento usa la misma clave', function () {",
+              "  pm.expect(pm.request.headers.get('Idempotency-Key')).to.eql(",
+              "    pm.collectionVariables.get('usedIdempotencyKey'),",
+              "  );",
+              "});",
+              "",
+              "pm.test('el reintento devuelve el mismo folio', function () {",
+              "  pm.expect(purchase.folio).to.eql(pm.collectionVariables.get('folio'));",
+              "});",
+              "",
+              "pm.test('el canal sigue siendo POS', function () {",
+              "  pm.expect(purchase.channel).to.eql('POS');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{idempotencyKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"tripId\": \"{{tripId}}\",\n  \"contact\": {\n    \"name\": \"Rosa Cajero\",\n    \"email\": \"rosa.cajero@example.com\"\n  },\n  \"items\": [\n    {\n      \"ticketTypeId\": \"{{ticketTypeId}}\",\n      \"quantity\": 1,\n      \"passengerNames\": [\"Rosa Cajero\"]\n    }\n  ],\n  \"payment\": {\n    \"token\": \"tok_simulated\"\n  }\n}\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/pos/purchases",
+        "description": "Repite la compra con la misma clave y los mismos datos. No genera otra clave. Debe devolver el folio de la compra anterior."
+      }
+    },
+    {
+      "name": "Consultar por folio",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const purchase = pm.response.json();",
+              "",
+              "pm.test('la consulta responde 200', function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('la consulta encuentra el folio', function () {",
+              "  pm.expect(purchase.folio).to.eql(pm.collectionVariables.get('folio'));",
+              "});",
+              "",
+              "pm.test('la consulta conserva el canal POS', function () {",
+              "  pm.expect(purchase.channel).to.eql('POS');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/purchases/{{folio}}",
+        "description": "Consulta la compra del cajero con el folio que devolvió la compra POS."
+      }
+    }
+  ]
+}
